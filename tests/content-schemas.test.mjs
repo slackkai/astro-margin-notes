@@ -61,6 +61,53 @@ test('every configured academic and project link accepts empty values but reject
   assert.equal(contentSchemas.library.safeParse({ ...base, url: 'broken' }).success, false);
 });
 
+test('optionalUrl fields accept http(s) URLs (including uppercase schemes) and reject non-HTTP(S) schemes', () => {
+  const validUrls = [
+    'http://example.com/resource',
+    'https://example.com/resource',
+    'HTTP://example.com/resource',
+    'HTTPS://example.com/resource',
+  ];
+  const unsafeUrls = [
+    'javascript:void(0)',
+    'data:text/plain,canary',
+    'vbscript:msgbox(1)',
+    'file:///etc/passwd',
+  ];
+  const academicLinkKeys = ['pdf', 'arxiv', 'doi', 'code', 'slides', 'site'];
+  const projectLinkKeys = ['github', 'demo', 'paper', 'docs'];
+
+  for (const url of validUrls) {
+    assert.equal(contentSchemas.library.parse({ ...base, url: ` ${url} ` }).url, url);
+    for (const key of academicLinkKeys) {
+      assert.equal(contentSchemas.academic.parse({ ...base, links: { [key]: ` ${url} ` } }).links[key], url);
+    }
+    for (const key of projectLinkKeys) {
+      assert.equal(contentSchemas.projects.parse({ ...base, links: { [key]: ` ${url} ` } }).links[key], url);
+    }
+  }
+
+  for (const url of unsafeUrls) {
+    assert.equal(contentSchemas.library.safeParse({ ...base, url }).success, false, `library should reject ${url}`);
+    for (const key of academicLinkKeys) {
+      assert.equal(contentSchemas.academic.safeParse({ ...base, links: { [key]: url } }).success, false, `academic.links.${key} should reject ${url}`);
+    }
+    for (const key of projectLinkKeys) {
+      assert.equal(contentSchemas.projects.safeParse({ ...base, links: { [key]: url } }).success, false, `projects.links.${key} should reject ${url}`);
+    }
+  }
+
+  for (const value of blankValues) {
+    assert.equal(contentSchemas.library.parse({ ...base, url: value }).url, undefined);
+    for (const key of academicLinkKeys) {
+      assert.equal(contentSchemas.academic.parse({ ...base, links: { [key]: value } }).links, undefined);
+    }
+    for (const key of projectLinkKeys) {
+      assert.equal(contentSchemas.projects.parse({ ...base, links: { [key]: value } }).links, undefined);
+    }
+  }
+});
+
 test('all-blank series may be cleared but incomplete or invalid nonempty series must fail', () => {
   for (const name of ['academic', 'insight']) {
     for (const value of [...blankValues, {}, { name: '', order: null }]) assert.equal(contentSchemas[name].parse({ ...base, series: value }).series, undefined);
