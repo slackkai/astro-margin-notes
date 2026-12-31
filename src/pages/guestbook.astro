@@ -1,4 +1,6 @@
 ---
+import { t } from '../i18n';
+import { withBase } from '../utils/url';
 /**
  * 留言：一张手绘信纸，提交后通过 Web3Forms 发到站长邮箱，不公开展示。
  */
@@ -8,14 +10,12 @@ const WEB3FORMS_KEY = config.features.guestbook ? config.guestbook.web3formsKey 
 const ready = WEB3FORMS_KEY.length > 0;
 ---
 
-<BaseLayout title="留言" description={`给 ${SITE.author} 写一封信`}>
+<BaseLayout title={t.guestbook.pageTitle} description={t.guestbook.pageDesc(SITE.author)}>
   <section class="container section">
-    <span class="postit reveal" style="--i:0">✉️ 留言</span>
-    <h1 class="page-title reveal" style="--i:1">Guestbook</h1>
-    <p class="page-desc reveal" style="--i:2">写在信纸上的话会直接寄到我的邮箱，不会公开展示。想说什么都行。</p>
+    <h1 class="page-title reveal" style="--i:1">{t.guestbook.pageTitle}</h1>
 
     <div class="letter-wrap reveal" style="--i:3">
-      <form class="letter" id="letter" data-key={WEB3FORMS_KEY} data-site={SITE.title} novalidate>
+      {ready ? (<form data-sending={t.guestbook.sending} data-thanks={t.guestbook.thanks} data-failed={t.guestbook.failed} class="letter" id="letter" data-key={WEB3FORMS_KEY} data-site={SITE.title} novalidate>
         <div class="stamp" aria-hidden="true">
           <svg viewBox="0 0 60 60">
             <rect x="4" y="4" width="52" height="52" rx="3" stroke-dasharray="3 3" />
@@ -23,34 +23,32 @@ const ready = WEB3FORMS_KEY.length > 0;
             <circle cx="30" cy="24" r="4" />
           </svg>
         </div>
-        <p class="letter-to">To: <strong>{SITE.author}</strong></p>
+        <p class="letter-to">{t.guestbook.to} <strong>{SITE.author}</strong></p>
 
         <label class="field">
-          <span>你的名字</span>
-          <input name="name" type="text" required maxlength="60" autocomplete="name" placeholder="怎么称呼你" />
+          <span>{t.guestbook.name}</span>
+          <input name="name" type="text" required maxlength="60" autocomplete="name" placeholder={t.guestbook.namePlaceholder} />
         </label>
         <label class="field">
-          <span>邮箱 <em class="meta">（可选，方便我回信）</em></span>
+          <span>{t.guestbook.email} <em class="meta">{t.guestbook.emailOptional}</em></span>
           <input name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" />
         </label>
         <label class="field">
-          <span>想说的话</span>
+          <span>{t.guestbook.message}</span>
           <textarea name="message" required minlength="2" maxlength="3000" rows="8" placeholder="……"></textarea>
         </label>
         <!-- 蜜罐：机器人会填，人看不见 -->
-        <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" />
+        <input type="checkbox" name="botcheck" class="hp" tabindex="-1" aria-hidden="true" autocomplete="off" />
 
         <div class="letter-foot">
-          <p class="meta" id="letter-status" aria-live="polite">
-            {ready ? '寄出后我会收到邮件。' : '留言尚未配置：站长需要在 src/config.ts 填入 Web3Forms key。'}
-          </p>
-          <button class="hand-btn" type="submit" id="letter-send" disabled={!ready}>寄出 →</button>
+          <p class="meta" id="letter-status" aria-live="polite" hidden></p>
+          <button class="hand-btn" type="submit" id="letter-send" disabled={!ready}>{t.guestbook.send}</button>
         </div>
 
         <div class="sent" id="letter-sent" hidden aria-hidden="true">
-          <span class="sent-stamp">已寄出</span>
+          <span class="sent-stamp">{t.guestbook.sentStamp}</span>
         </div>
-      </form>
+      </form>) : <a class="hand-btn" href={withBase(SITE.email ? `mailto:${SITE.email}` : SITE.github || '/about/')} target={!SITE.email && SITE.github ? '_blank' : undefined} rel={!SITE.email && SITE.github ? 'noopener' : undefined}>{t.about.contact} →</a>}
     </div>
   </section>
 </BaseLayout>
@@ -233,7 +231,8 @@ const ready = WEB3FORMS_KEY.length > 0;
       };
       form.classList.add('is-sending');
       btnEl.disabled = true;
-      statusEl.textContent = '正在寄出…';
+      statusEl.hidden = false;
+      statusEl.textContent = form.dataset.sending || 'Sending…';
       try {
         const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
@@ -244,12 +243,13 @@ const ready = WEB3FORMS_KEY.length > 0;
         if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
         form.classList.remove('is-sending');
         sentEl.hidden = false;
-        statusEl.textContent = '收到了，谢谢。';
+        statusEl.textContent = form.dataset.thanks || 'Thank you.';
+        statusEl.classList.add('sr-only');
         form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((el) => (el.disabled = true));
-      } catch (err) {
+      } catch {
         form.classList.remove('is-sending');
         btnEl.disabled = false;
-        statusEl.textContent = `没寄出去：${err instanceof Error ? err.message : '网络错误'}。稍后再试，或直接发邮件。`;
+        statusEl.textContent = form.dataset.failed || 'Not sent. Please try again.';
       }
     });
   }

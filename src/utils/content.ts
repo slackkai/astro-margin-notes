@@ -4,6 +4,7 @@ import { withBase } from './url';
 import { t } from '../i18n';
 import { contentDir, resolveContentUrl } from './content-urls.mjs';
 import { createGitLastModified } from './git-last-modified.mjs';
+import { readingStats as countReading, relatedTo as rankRelated, compareEntriesDesc } from './editorial.mjs';
 
 type PostCollection = 'academic' | 'insight' | 'dailies' | 'library' | 'projects';
 
@@ -12,8 +13,8 @@ export function isPublished(entry: { data: { draft?: boolean } }): boolean {
   return import.meta.env.DEV || !entry.data.draft;
 }
 
-export function byDateDesc<T extends { data: { date: Date } }>(a: T, b: T): number {
-  return b.data.date.valueOf() - a.data.date.valueOf();
+export function byDateDesc<T extends { data: { date: Date; series?: { name: string; order: number } } }>(a: T, b: T): number {
+  return compareEntriesDesc(a, b);
 }
 
 /* ------------------------------------------------------------------
@@ -53,16 +54,27 @@ export function projectDocs<T extends { id: string }>(entries: T[], projectId: s
   return entries.filter((e) => e.id.startsWith(projectId + '/'));
 }
 
+const postsCache = new Map<PostCollection, Promise<CollectionEntry<PostCollection>[]>>();
+
 /** 已发布条目，按日期倒序。板块在 config 里关闭时返回空数组，从而在全站消失 */
 export async function getPosts<C extends PostCollection>(
   collection: C,
 ): Promise<CollectionEntry<C>[]> {
   if (!isEnabled(collection)) return [];
-  const entries = (await getCollection(collection, isPublished)).map(resolveEntryAssets).sort(byDateDesc);
-  if (collection !== 'projects') return entries;
-  // A document is only public while its project is.
-  const projects = new Set(entries.filter((e) => !isProjectDoc(e)).map((e) => e.id));
-  return entries.filter((e) => !isProjectDoc(e) || projects.has(projectIdOf(e)));
+  const compute = async () => {
+    const entries = (await getCollection(collection, isPublished)).map(resolveEntryAssets).sort(byDateDesc);
+    if (collection !== 'projects') return entries;
+    // A document is only public while its project is.
+    const projects = new Set(entries.filter((e) => !isProjectDoc(e)).map((e) => e.id));
+    return entries.filter((e) => !isProjectDoc(e) || projects.has(projectIdOf(e)));
+  };
+  if (import.meta.env.DEV) return compute();
+  let cached = postsCache.get(collection) as Promise<CollectionEntry<C>[]> | undefined;
+  if (!cached) {
+    cached = compute();
+    postsCache.set(collection, cached as Promise<CollectionEntry<PostCollection>[]>);
+  }
+  return cached;
 }
 
 export type TaggedEntry =
@@ -72,16 +84,23 @@ export type TaggedEntry =
   | CollectionEntry<'library'>
   | CollectionEntry<'projects'>;
 
+let allTaggedCache: Promise<TaggedEntry[]> | undefined;
+
 /** 汇总五个板块，用于标签页、归档与 RSS。 */
 export async function getAllTagged(): Promise<TaggedEntry[]> {
-  const [academic, insight, dailies, library, projects] = await Promise.all([
-    getPosts('academic'),
-    getPosts('insight'),
-    getPosts('dailies'),
-    getPosts('library'),
-    getPosts('projects'),
-  ]);
-  return [...academic, ...insight, ...dailies, ...library, ...projects].sort(byDateDesc);
+  const compute = async () => {
+    const [academic, insight, dailies, library, projects] = await Promise.all([
+      getPosts('academic'),
+      getPosts('insight'),
+      getPosts('dailies'),
+      getPosts('library'),
+      getPosts('projects'),
+    ]);
+    return [...academic, ...insight, ...dailies, ...library, ...projects].sort(byDateDesc);
+  };
+  if (import.meta.env.DEV) return compute();
+  allTaggedCache ??= compute();
+  return allTaggedCache;
 }
 
 export function collectTags(entries: { data: { tags: string[] } }[]): Map<string, number> {
@@ -109,16 +128,7 @@ export function formatDate(date: Date, style: 'long' | 'short' | 'month' = 'long
    阅读统计：中文按字、英文按词，分别按 400 字/分、200 词/分估算
    ------------------------------------------------------------------ */
 export function readingStats(body: string | undefined): { words: number; minutes: number } {
-  if (!body) return { words: 0, minutes: 0 };
-  const text = body
-    .replace(/```[\s\S]*?```/g, ' ') // 代码块不计
-    .replace(/\$\$[\s\S]*?\$\$/g, ' ') // 公式不计
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/^---[\s\S]*?---/, ' ');
-  const cjk = (text.match(/[一-鿿㐀-䶿]/g) ?? []).length;
-  const latin = (text.replace(/[一-鿿㐀-䶿]/g, ' ').match(/[A-Za-z0-9]+/g) ?? []).length;
-  const minutes = Math.max(1, Math.round(cjk / 400 + latin / 200));
-  return { words: cjk + latin, minutes };
+  return countReading(body);
 }
 
 /* ------------------------------------------------------------------
@@ -135,23 +145,12 @@ export async function gitLastModified(filePath: string | undefined): Promise<Dat
 /* ------------------------------------------------------------------
    相关文章：标签重合度 + 同板块加权，排除自身
    ------------------------------------------------------------------ */
-export function relatedTo<T extends { collection: string; id: string; data: { tags: string[]; date: Date } }>(
+export function relatedTo<T extends { collection: string; id: string; data: { tags: string[]; date: Date; draft?: boolean } }>(
   current: T,
   pool: T[],
   limit = 3,
 ): T[] {
-  const mine = new Set(current.data.tags);
-  return pool
-    .filter((e) => !(e.collection === current.collection && e.id === current.id))
-    .map((e) => {
-      const shared = e.data.tags.filter((t) => mine.has(t)).length;
-      const same = e.collection === current.collection ? 0.5 : 0;
-      return { e, score: shared + same };
-    })
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || byDateDesc(a.e, b.e))
-    .slice(0, limit)
-    .map(({ e }) => e);
+  return rankRelated(current, pool, limit);
 }
 
 /* ------------------------------------------------------------------
@@ -182,7 +181,7 @@ export async function getAllSeries(): Promise<Map<string, SeriesEntry[]>> {
 /* ------------------------------------------------------------------
    归档：全站按年 / 月分组
    ------------------------------------------------------------------ */
-export type ArchiveEntry = TaggedEntry | CollectionEntry<'library'> | CollectionEntry<'projects'>;
+export type ArchiveEntry = TaggedEntry;
 
 export async function getArchive(): Promise<Map<number, Map<number, ArchiveEntry[]>>> {
   const all = await getAllTagged();

@@ -1,4 +1,5 @@
 ---
+import { t } from '../../i18n';
 import { withBase } from '../../utils/url';
 import { tagSlug } from '../../utils/base-path.mjs';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -9,11 +10,11 @@ const tags = collectTags(entries);
 const max = Math.max(1, ...tags.values());
 ---
 
-<BaseLayout title="标签" description="按标签浏览全部内容">
+<BaseLayout title={t.tags.title} description={t.tags.desc(tags.size)}>
   <section class="container section">
-    <span class="postit reveal" style="--i:0">🏷️ 标签</span>
-    <h1 class="page-title reveal" style="--i:1">Tags</h1>
-    <p class="page-desc reveal" style="--i:2">共 {tags.size} 个标签，覆盖学术、洞见与日常。</p>
+    <span class="postit reveal" style="--i:0">{t.tags.badge}</span>
+    <h1 class="page-title reveal" style="--i:1">{t.tags.title}</h1>
+    <p class="page-desc reveal" style="--i:2">{t.tags.desc(tags.size)}</p>
 
     <ul class="cloud">
       {
@@ -30,7 +31,7 @@ const max = Math.max(1, ...tags.values());
         ))
       }
     </ul>
-    {tags.size === 0 && <p class="muted">还没有标签。</p>}
+    {tags.size === 0 && <p class="muted">{t.tags.none}</p>}
   </section>
 </BaseLayout>
 
