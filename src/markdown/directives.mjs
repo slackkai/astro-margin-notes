@@ -8,6 +8,9 @@
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { el, text } from './nodes.mjs';
+export { el, text } from './nodes.mjs';
+import renderPhotos from './photos.mjs';
 import { isRelativeUrl, rewriteHtmlUrls } from '../utils/content-urls.mjs';
 
 export const DEFAULT_LABELS = {
@@ -26,39 +29,43 @@ const ALLOWED_SNIPPET_EXTENSIONS = new Set(['.html', '.htm']);
 function resolveSnippetFile(snippet, entryFile) {
   const raw = String(snippet ?? '').trim();
   if (!raw || raw.includes('\0') || path.isAbsolute(raw) || raw.split(/[\\/]/).includes('..')) {
-    throw new Error(`Invalid embed snippet path: ${snippet} (referenced from ${entryFile})`);
+    return null;
   }
-  const root = path.resolve(path.dirname(entryFile));
-  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
-  const candidate = path.resolve(root, raw);
-  if (!candidate.startsWith(rootPrefix)) {
-    throw new Error(`Embed snippet must stay inside the entry directory: ${snippet} (referenced from ${entryFile})`);
+  const entryRoot = path.resolve(path.dirname(entryFile));
+  const allowedDir = path.join(entryRoot, 'attachments');
+  const allowedPrefix = allowedDir.endsWith(path.sep) ? allowedDir : allowedDir + path.sep;
+  const candidate = path.resolve(entryRoot, raw);
+  if (!candidate.startsWith(allowedPrefix)) {
+    return null;
   }
   if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(candidate).toLowerCase())) {
-    throw new Error(`Embed snippet must be an .html or .htm file: ${snippet} (referenced from ${entryFile})`);
+    return null;
   }
-  let realRoot;
+  let realEntryRoot;
+  let realAllowedDir;
   let realFile;
   try {
-    realRoot = realpathSync(root);
+    realEntryRoot = realpathSync(entryRoot);
+    realAllowedDir = realpathSync(allowedDir);
     realFile = realpathSync(candidate);
   } catch {
     throw new Error(`Embed snippet not found: ${snippet} (referenced from ${entryFile})`);
   }
-  const realRootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
-  if (!realFile.startsWith(realRootPrefix)) {
-    throw new Error(`Embed snippet must stay inside the entry directory: ${snippet} (referenced from ${entryFile})`);
+  const realEntryPrefix = realEntryRoot.endsWith(path.sep) ? realEntryRoot : realEntryRoot + path.sep;
+  const realAllowedPrefix = realAllowedDir.endsWith(path.sep) ? realAllowedDir : realAllowedDir + path.sep;
+  if (!realAllowedDir.startsWith(realEntryPrefix) || !realFile.startsWith(realAllowedPrefix)) {
+    return null;
   }
   if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(realFile).toLowerCase())) {
-    throw new Error(`Embed snippet must be an .html or .htm file: ${snippet} (referenced from ${entryFile})`);
+    return null;
   }
   return realFile;
 }
 
-export const el = (hName, hProperties = {}, children = []) => ({ type: 'notebookElement', data: { hName, hProperties }, children });
-export const text = value => ({ type: 'text', value });
 const html = value => ({ type: 'html', value });
 const flag = (attrs, names) => names.find(name => name in attrs) ?? String(attrs.class ?? '').split(/\s+/).find(name => names.includes(name));
+const isSafeAssetUrl = url => isRelativeUrl(url) || (url.startsWith('/') && !url.startsWith('//')) || /^https?:\/\//i.test(url);
+const isSafeEmbedPage = url => isRelativeUrl(url) || (url.startsWith('/') && !url.startsWith('//') && !/^\/admin(?:\/|$)/i.test(url));
 const int = (value, min, max, fallback) => {
   const n = Number.parseInt(value, 10);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -68,13 +75,6 @@ const takeLabel = node => (node.children[0]?.data?.directiveLabel ? node.childre
 const set = (node, hName, hProperties, children) => {
   node.data = { hName, hProperties };
   if (children) node.children = children;
-};
-const collectImages = (nodes, out = []) => {
-  for (const node of nodes) {
-    if (node.type === 'image') out.push(node);
-    else if (node.children) collectImages(node.children, out);
-  }
-  return out;
 };
 const withClass = (node, className) => {
   node.data = { ...(node.data ?? {}), hProperties: { ...(node.data?.hProperties ?? {}), className } };
@@ -101,7 +101,7 @@ const facade = ({ href, embed, site, poster, labels }) => el('a', { className: [
 export const directives = {
   note: {
     variants: [],
-    text: (node, attrs, ctx) => noteElement(node, ctx.labels),
+    text: (node, _attrs, ctx) => noteElement(node, ctx.labels),
     container(node) {
       const label = takeLabel(node);
       set(node, 'aside', { className: ['note-block'] }, [...(label ? [el('p', { className: ['note-block-title'] }, label.children)] : []), ...node.children]);
@@ -145,22 +145,7 @@ export const directives = {
       ]);
     },
   },
-  photos: {
-    variants: ['scatter'],
-    container(node, attrs) {
-      const images = collectImages(node.children);
-      if (images.length === 0) return false;
-      const cols = int(attrs.cols, 1, 4, images.length === 1 ? 1 : 2);
-      const figures = images.map(image => {
-        const caption = image.title || image.alt;
-        return el('figure', { className: ['photo'] }, [image, ...(caption ? [el('figcaption', {}, [text(caption)])] : [])]);
-      });
-      set(node, 'div', {
-        className: ['photos', ...(images.length === 1 ? ['photos-single'] : []), ...('scatter' in attrs ? ['photos-scatter'] : [])],
-        style: `--cols:${cols}`,
-      }, figures);
-    },
-  },
+  photos: { variants: ['scatter'], container: renderPhotos },
   fold: {
     variants: ['open'],
     container(node, attrs, ctx) {
@@ -197,12 +182,16 @@ export const directives = {
       const caption = node.children.length ? [el('figcaption', {}, node.children)] : [];
       const youtube = String(attrs.youtube ?? '').trim();
       const bilibili = String(attrs.bilibili ?? '').trim();
-      const poster = attrs.poster ? ctx.resolve(String(attrs.poster)) : undefined;
+      const rawPoster = attrs.poster !== undefined ? String(attrs.poster).trim() : '';
+      if (rawPoster && !isSafeAssetUrl(rawPoster)) return false;
+      const poster = rawPoster ? ctx.resolve(rawPoster) : undefined;
       let media;
       let kind = 'media-video';
       if (attrs.src) {
+        const rawSrc = String(attrs.src).trim();
+        if (!isSafeAssetUrl(rawSrc)) return false;
         const loop = 'loop' in attrs;
-        media = el('video', { src: ctx.resolve(String(attrs.src)), poster, controls: true, playsInline: true, preload: 'metadata', loop, muted: loop, autoPlay: loop });
+        media = el('video', { src: ctx.resolve(rawSrc), poster, controls: true, playsInline: true, preload: 'metadata', loop, muted: loop, autoPlay: loop });
       } else if (/^[\w-]{6,}$/.test(youtube)) {
         kind = 'media-embed';
         media = facade({ href: `https://www.youtube.com/watch?v=${youtube}`, embed: `https://www.youtube-nocookie.com/embed/${youtube}?autoplay=1`, site: 'YouTube', poster, labels: ctx.labels });
@@ -220,13 +209,17 @@ export const directives = {
       if ('snippet' in attrs) {
         if (!ctx.file) return false;
         const file = resolveSnippetFile(attrs.snippet, ctx.file);
+        if (!file) return false;
         let source;
         try { source = readFileSync(file, 'utf8'); } catch { throw new Error(`Embed snippet not found: ${attrs.snippet} (referenced from ${ctx.file})`); }
         set(node, 'div', { className: ['embed-snippet'] }, [html(rewriteHtmlUrls(source, ctx.dir)), ...(caption.length ? [el('p', { className: ['embed-caption'] }, node.children)] : [])]);
         return;
       }
       if (!attrs.page) return false;
-      let src = ctx.resolve(String(attrs.page));
+      const rawPage = String(attrs.page).trim();
+      if (!isSafeEmbedPage(rawPage)) return false;
+      let src = ctx.resolve(rawPage);
+      if (/^\/admin(?:\/|$)/i.test(src) || src.startsWith('//')) return false;
       if (!/\.[a-z0-9]+$/i.test(src) && !src.endsWith('/')) src += '/';
       const height = attrs.height !== undefined ? int(attrs.height, 80, 4000, 480) : undefined;
       set(node, 'figure', { className: ['media-frame', 'taped', 'media-page'] }, [
@@ -240,12 +233,15 @@ export const directives = {
     leaf(node, attrs, ctx) {
       const url = String(attrs.url ?? '').trim();
       const external = /^https?:\/\//i.test(url);
-      if (!external && !url.startsWith('/') && !isRelativeUrl(url)) return false;
+      const local = (url.startsWith('/') && !url.startsWith('//')) || isRelativeUrl(url);
+      if (!external && !local) return false;
+      const rawImage = attrs.image !== undefined ? String(attrs.image).trim() : '';
+      if (rawImage && !isSafeAssetUrl(rawImage)) return false;
       let host = '';
       if (external) try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { return false; }
       set(node, 'a', { className: ['bookmark', 'hand-card', 'is-link'], href: external ? url : ctx.resolve(url), target: external ? '_blank' : undefined, rel: external ? 'noopener' : undefined }, [
         html(CLIP_SVG),
-        ...(attrs.image ? [el('img', { className: ['bookmark-image'], src: ctx.resolve(String(attrs.image)), alt: '', loading: 'lazy' })] : []),
+        ...(rawImage ? [el('img', { className: ['bookmark-image'], src: ctx.resolve(rawImage), alt: '', loading: 'lazy' })] : []),
         el('span', { className: ['bookmark-title'] }, node.children.length ? node.children : [text(host || url)]),
         ...(attrs.desc ? [el('span', { className: ['bookmark-desc'] }, [text(String(attrs.desc))])] : []),
         el('span', { className: ['bookmark-host'] }, [text(host || ctx.labels.bookmark)]),

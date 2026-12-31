@@ -1,10 +1,12 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve, join, relative, sep } from 'node:path';
 import { parse } from 'parse5';
+import { themeSchema, sectionKeys } from '../src/utils/theme.mjs';
 
 const root = resolve('dist');
 const base = (process.env.BASE_PATH || '/').replace(/\/$/, '');
-const site = new URL(process.env.SITE_URL || 'https://example.com');
+const settings = JSON.parse(await readFile(new URL('../src/data/site.json', import.meta.url), 'utf8'));
+const site = new URL(process.env.SITE_URL || settings.url);
 const errors = [];
 const pages = new Map();
 async function walk(dir) {
@@ -21,6 +23,12 @@ async function walk(dir) {
         const attrs = Object.fromEntries((node.attrs || []).map(a => [a.name, a.value]));
         if (attrs.id) ids.add(attrs.id);
         for (const key of ['href', 'src', 'poster']) if (attrs[key]) links.push(attrs[key]);
+        if (attrs.srcset && !/^\s*data:/i.test(attrs.srcset)) {
+          for (const part of attrs.srcset.split(',')) {
+            const candidate = part.trim().split(/\s+/)[0];
+            if (candidate) links.push(candidate);
+          }
+        }
         for (const child of node.childNodes || []) visit(child);
       };
       visit(doc);
@@ -40,19 +48,23 @@ for (const { pathname, links } of pages.values()) {
     if (base && !url.pathname.startsWith(base + '/') && url.pathname !== base) {
       errors.push(`${pathname}: missing base in ${link}`); continue;
     }
-    const local = decodeURIComponent(url.pathname.slice(base.length));
+    let local;
+    try { local = decodeURIComponent(url.pathname.slice(base.length)); } catch { errors.push(`${pathname}: invalid URI in ${link}`); continue; }
     let target = resolve(root, '.' + local);
     if (target !== root && !target.startsWith(root + sep)) { errors.push(`Escaping URL: ${link}`); continue; }
     try {
       if ((await stat(target)).isDirectory()) target = join(target, 'index.html');
       await stat(target);
     } catch { errors.push(`${pathname}: missing target ${link}`); continue; }
-    if (url.hash && pages.has(target) && !pages.get(target).ids.has(decodeURIComponent(url.hash.slice(1)))) {
-      errors.push(`${pathname}: missing anchor ${link}`);
+    if (url.hash && pages.has(target)) {
+      let anchor;
+      try { anchor = decodeURIComponent(url.hash.slice(1)); } catch { errors.push(`${pathname}: invalid anchor in ${link}`); continue; }
+      if (!pages.get(target).ids.has(anchor)) errors.push(`${pathname}: missing anchor ${link}`);
     }
   }
 }
-const cms = JSON.parse(await readFile(join(root, 'admin/config.yml'), 'utf8'));
+const theme = themeSchema.parse(JSON.parse(await readFile(new URL('../src/data/theme.json',import.meta.url),'utf8')));
+const cms = theme.features.cms ? JSON.parse(await readFile(join(root, 'admin/config.yml'), 'utf8')) : null;
 // The iframe fetches these styles separately, so HTML-link checks do not cover them.
 for (const palette of ['blue', 'classic', 'green', 'mono']) for (const mode of ['light', 'dark']) {
   const file = `giscus/${palette}-${mode}.css`;
@@ -67,20 +79,25 @@ for (const palette of ['blue', 'classic', 'green', 'mono']) for (const mode of [
     await stat(target).catch(() => errors.push(`${file}: missing font ${asset}`));
   }
 }
-if (!cms.backend.repo || cms.collections.length !== 6) errors.push('CMS configuration missing collections/repository');
-if (!cms.media_libraries?.default?.config?.transformations?.raster_image) errors.push('CMS upload optimization missing');
-for (const name of ['admin/index.html', 'admin/components.js', 'admin/previews.js', 'admin/preview.css', 'admin/vendor/wenkai/lxgwwenkaiscreen.css', 'admin/vendor/sveltia-cms.js', 'admin/vendor/katex.min.js']) {
+if (cms && (!cms.backend.repo || cms.collections.length !== 1 + sectionKeys.filter(key=>theme.sections[key].enabled).length)) errors.push('CMS configuration missing collections/repository');
+if (cms && !cms.media_libraries?.default?.config?.transformations?.raster_image) errors.push('CMS upload optimization missing');
+for (const name of cms ? ['admin/index.html', 'admin/components.js', 'admin/previews.js', 'admin/preview.css', 'admin/vendor/wenkai/lxgwwenkaiscreen.css', 'admin/vendor/sveltia-cms.js', 'admin/vendor/katex.min.js', 'admin/vendor/notebook-markdown.js', 'admin/vendor/notebook-code.js'] : []) {
   await stat(join(root, name)).catch(() => errors.push(`CMS asset missing: ${name}`));
 }
-await stat(join(root, 'pagefind/pagefind.js'));
-for (const name of ['rss.xml', 'sitemap-0.xml']) {
-  const xml = await readFile(join(root, name), 'utf8');
-  if (base && xml.includes(`${site.origin}/insight/`)) errors.push(`${name}: missing deployment base`);
+if (theme.features.search) await stat(join(root, 'pagefind/pagefind.js')).catch(() => errors.push('Search index missing: pagefind/pagefind.js'));
+const enabledSections = sectionKeys.filter(key => theme.sections[key].enabled);
+for (const name of ['rss.xml', 'sitemap-0.xml', ...enabledSections.map(s => `${s}/rss.xml`)]) {
+  const xml = await readFile(join(root, name), 'utf8').catch(() => { errors.push(`Missing XML output: ${name}`); return ''; });
+  if (base && xml) {
+    for (const sec of enabledSections) {
+      if (xml.includes(`${site.origin}/${sec}/`)) errors.push(`${name}: missing deployment base for /${sec}/`);
+    }
+  }
 }
 const feed = await readFile(join(root, 'rss.xml'), 'utf8');
-if (!feed.includes('<content:encoded>')) errors.push('rss.xml: full-text content missing');
-// Full-text bodies are entity-escaped; every internal href/src must already be absolute.
-if (/(?:href|src)=&quot;\/(?!\/)/.test(feed)) errors.push('rss.xml: relative URL inside full-text content');
+if (feed.includes('<item>') && !feed.includes('<content:encoded>')) errors.push('rss.xml: full-text content missing');
+// Full-text bodies are entity-escaped; every internal href/src/poster/srcset must already be absolute.
+if (/(?:href|src|poster|srcset)=&quot;(?:\/(?!\/)|\.\.?\/)/.test(feed)) errors.push('rss.xml: relative URL inside full-text content');
 if (!(await readFile(join(root, 'about/index.html'), 'utf8')).includes('about-text')) errors.push('about page missing intro');
 if (errors.length) {
   console.error(errors.join('\n')); process.exitCode = 1;

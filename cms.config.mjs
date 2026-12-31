@@ -1,3 +1,6 @@
+import { localizeCms } from './src/i18n/cms.mjs';
+import { locales } from './src/i18n/locales.mjs';
+import { sectionKeys } from './src/utils/theme.mjs';
 // Sveltia configuration is generated at /admin/config.yml for each deployment.
 const field = (name, label, widget = 'string', extra = {}) => ({ name, label, widget, ...extra });
 const optional = (name, label, widget = 'string', extra = {}) => field(name, label, widget, { required: false, ...extra });
@@ -10,11 +13,11 @@ const links = (names) => optional('links', '相关链接', 'object', {
 const common = [
   field('title', '标题'), date('date', '日期'), date('updated', '更新日期', false),
   optional('description', '摘要', 'text'), list('tags', '标签'),
-  field('draft', '草稿（开启时不出现在网站上）', 'boolean', { default: true }),
-  field('comments', '允许评论', 'boolean', { default: true, hint: '默认开启；关闭后不显示此篇评论区，已有讨论保留在 GitHub。需先在站点设置中配置 giscus。' }),
+  field('draft', '草稿', 'boolean', { default: true }),
+  field('comments', '允许评论', 'boolean', { default: true }),
 ];
 const series = optional('series', '合集', 'object', { fields: [field('name', '合集名称'), field('order', '篇目顺序', 'number', { value_type: 'int', min: 1 })] });
-const body = field('body', '正文', 'markdown', { required: false, hint: '工具栏可插入批注、便利贴、相片、折页、视频和嵌入页面；Markdown 写法见 docs/SYNTAX.md。上传的文件放进这篇文章旁边的 attachments 文件夹。' });
+const body = field('body', '正文', 'markdown', { required: false });
 const listing = {
   sortable_fields: { fields: ['date', 'title', 'updated'], default: { field: 'date', direction: 'descending' } },
   view_filters: { filters: [{ name: 'drafts', label: '草稿', field: 'draft', eq: true }, { name: 'published', label: '已发布', field: 'draft', ne: true }] },
@@ -30,9 +33,9 @@ const collection = (name, label, icon, extra, { fields = common, slug = '{{slug}
   fields: [...fields, ...extra, body],
 });
 
-export function makeCmsConfig({ repo, siteUrl, base = '/' }) {
+export function makeCmsConfig({ repo, siteUrl, base = '/', theme }) {
   const root = new URL(base.replace(/\/$/, '') + '/', siteUrl);
-  return {
+  return localizeCms({
     backend: { name: 'github', repo, branch: 'main', auth_methods: ['token'] },
     output: { omit_empty_optional_fields: true },
     site_url: root.href,
@@ -42,6 +45,7 @@ export function makeCmsConfig({ repo, siteUrl, base = '/' }) {
     public_folder: '/uploads',
     // Uploaded photos are resized and converted to WebP before they reach the repository.
     media_libraries: { default: { config: { transformations: { raster_image: { format: 'webp', quality: 85, width: 2048, height: 2048 }, svg: { optimize: true } } } } },
+    locale: theme?.lang === 'en' ? 'en' : 'zh_Hans',
     collections: [
       collection('academic', '学术', 'school', [
         select('kind', '类型', ['note', 'paper', 'talk', 'course', 'project'], { default: 'note' }),
@@ -54,6 +58,7 @@ export function makeCmsConfig({ repo, siteUrl, base = '/' }) {
         optional('images', '图片', 'list', { field: field('image', '图片', 'image'), default: [] }),
       ], { ...shared, fields: common.map(f => f.name === 'title' ? { ...f, required: false } : f), slug: "{{fields.date | date('YYYY-MM-DD')}}-{{slug}}" }),
       collection('library', '资料库', 'library_books', [
+        date('reviewed', '资源最后核验日期', false),
         select('type', '类型', ['book', 'paper', 'tool', 'course', 'article', 'video', 'dataset', 'other'], { default: 'other' }),
         optional('url', '原文链接', 'string', { pattern: ['^https?://.+', '请输入完整的 http(s) 链接'] }), optional('author', '作者'),
         optional('rating', '评分', 'number', { value_type: 'int', min: 1, max: 5 }),
@@ -68,33 +73,56 @@ export function makeCmsConfig({ repo, siteUrl, base = '/' }) {
         links(['github', 'demo', 'paper', 'docs']), field('featured', '精选', 'boolean', { default: false }),
       ], { ...bundle, nested: { depth: 3 }, meta: { path: { index_file: 'index' } } }),
       { name: 'settings', label: '站点设置', icon: 'settings', files: [
+        { name: 'theme', label: '主题与板块', file: 'src/data/theme.json', format: 'json', fields: [
+          select('lang','界面语言',Object.keys(locales),{default:'zh'}),
+          select('defaultPalette','默认配色',['blue','classic','green','mono'],{default:'blue'}),
+          field('sections', '板块', 'object', {
+            fields: sectionKeys.map(sec => field(sec, sec, 'object', {
+              fields: [
+                field('enabled', '启用', 'boolean'),
+                optional('label', '名称'),
+                optional('subtitle', '副标题'),
+                optional('desc', '简介', 'text'),
+                optional('emoji', '图标'),
+                optional('rotate', '倾斜角'),
+              ],
+            })),
+          }),
+          optional('navLabels','入口名称','object',{fields:['home','tags','about','archive','guestbook'].map(key=>optional(key,key))}),
+          field('navigation','导航顺序','list',{field:select('item','入口',['home','academic','insight','dailies','library','projects','tags','about','archive','guestbook'])}),
+          field('features','功能','object',{fields:[{"name":"cms","label":"内容管理后台","widget":"boolean"},{"name":"search","label":"站内搜索","widget":"boolean"},{"name":"paletteSwitcher","label":"切换配色","widget":"boolean"},{"name":"readingProgress","label":"阅读进度","widget":"boolean"},{"name":"toc","label":"目录","widget":"boolean"},{"name":"postMeta","label":"文章信息","widget":"boolean"},{"name":"relatedPosts","label":"相关文章","widget":"boolean"},{"name":"heatmap","label":"日常热力图","widget":"boolean"},{"name":"guestbook","label":"留言页","widget":"boolean"},{"name":"nowCard","label":"最近在做","widget":"boolean"},{"name":"codeCopy","label":"代码复制","widget":"boolean"},{"name":"imageZoom","label":"查看大图","widget":"boolean"}] }),
+          field('home','首页','object',{fields:[select('hero','首页图案',['arm','doodle','none']),optional('badge','标题上方文字'),field('armIdle','图案自动活动','boolean')]}),
+          field('academic','学术页','object',{fields:[optional('topics','研究方向','list',{fields:[field('emoji','图标'),field('title','名称'),field('desc','简介','text')]})]}),
+          field('guestbook','留言','object',{fields:[optional('web3formsKey','Web3Forms access key')]}),
+          field('library','资料库','object',{fields:[field('pageSize','每页数量','number',{value_type:'int',min:6,max:100})]}),
+        ] },
         { name: 'interactions', label: '导航与评论', file: 'src/data/interactions.json', format: 'json', fields: [
           field('autoHideHeader', '下滚隐藏导航、上滚显示', 'boolean', { default: true }),
           field('comments', 'giscus 评论', 'object', { fields: [
             field('enabled', '全站启用评论', 'boolean', { default: true }),
-            optional('repo', '公开评论仓库', 'string', { hint: '用户名/仓库名。可与网站源码仓库不同。', pattern: ['^[\\w.-]+/[\\w.-]+$', '填写 用户名/仓库名'] }),
-            optional('repoId', '仓库 ID', 'string', { hint: 'giscus.app 生成的 data-repo-id，不是仓库名称。' }),
-            optional('category', '讨论分类', 'string', { hint: '建议使用 Announcements 公告分类。' }),
-            optional('categoryId', '分类 ID', 'string', { hint: 'giscus.app 生成的 data-category-id。四项都填好后才加载评论。' }),
+            optional('repo', '公开评论仓库', 'string', { placeholder: 'owner/repository', pattern: ['^[\\w.-]+/[\\w.-]+$', '填写 用户名/仓库名'] }),
+            optional('repoId', '仓库 ID', 'string', { placeholder: 'data-repo-id' }),
+            optional('category', '讨论分类', 'string', { placeholder: 'Announcements' }),
+            optional('categoryId', '分类 ID', 'string', { placeholder: 'data-category-id' }),
           ] }),
         ] },
         { name: 'site', label: '基本信息', file: 'src/data/site.json', format: 'json', fields: [
           field('title', '站点名称'), field('tagline', '副标题'), field('description', '站点简介', 'text'),
-          field('author', '作者'), field('url', '域名', 'string', { hint: '自定义域名在此设置；GitHub Pages 地址由部署自动识别。', pattern: ['^https?://.+', '请输入完整 URL'] }),
+          field('author', '作者'), field('url', '域名', 'string', { pattern: ['^https?://.+', '请输入完整 URL'] }),
           optional('github', 'GitHub 链接'), optional('email', '联系邮箱'),
-          { ...list('signoffs', '页脚结束语'), hint: '每次打开页面随机显示一句；留空则页脚不显示结束语。' },
+          list('signoffs', '页脚结束语'),
         ] },
         { name: 'now', label: '最近在做', file: 'src/content/now/now.md', fields: [date('updated', '更新日期'), list('doing', '在做'), list('reading', '在读'), list('listening', '在听')] },
         { name: 'about', label: '关于页', icon: 'person', file: 'src/content/about/about.md', fields: [
-          { ...body, label: '自我介绍', hint: '关于页左侧的正文。联系方式来自“基本信息”。' },
-          optional('highlights', '这个站点有什么', 'list', { default: [], hint: '留空则自动列出已启用的板块及其简介。', fields: [field('title', '名称'), optional('desc', '一句话说明')] }),
-          optional('workbench', '工作台', 'object', { hint: '全部留空则关于页不显示工作台。', fields: [
+          { ...body, label: '自我介绍' },
+          optional('highlights', '这个站点有什么', 'list', { default: [], fields: [field('title', '名称'), optional('desc', '一句话说明')] }),
+          optional('workbench', '工作台', 'object', { fields: [
             optional('tools', '工具', 'list', { default: [], fields: [field('name', '名称'), optional('note', '备注')] }),
             optional('hardware', '硬件', 'list', { default: [], fields: [field('name', '名称'), optional('note', '备注')] }),
             list('questions', '正在追的问题'),
           ] }),
         ] },
       ] },
-    ],
-  };
+    ].filter(collection => !theme?.sections?.[collection.name] || theme.sections[collection.name].enabled),
+  },theme?.lang || 'zh');
 }

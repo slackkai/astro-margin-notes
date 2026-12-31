@@ -1,8 +1,23 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { bundlePreviewRenderer } from './lib/bundle-cms-preview.mjs';
+import { themeSchema } from '../src/utils/theme.mjs';
 import { makeCmsConfig } from '../cms.config.mjs';
 import { resolveCmsRepository } from './lib/cms-repository.mjs';
+
+try { process.loadEnvFile('.env'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+
+const theme = themeSchema.parse(JSON.parse(await readFile(new URL('../src/data/theme.json', import.meta.url), 'utf8')));
+if (!theme.features.cms) {
+  await Promise.all([
+    rm('public/admin/vendor', { recursive: true, force: true }),
+    rm('public/admin/config.yml', { force: true }),
+    rm('public/admin/preview.css', { force: true }),
+  ]);
+  console.log('CMS disabled; Markdown and JSON editing remain available.');
+  process.exit(0);
+}
 
 let remote = '';
 if (!process.env.CMS_REPOSITORY && !process.env.GITHUB_REPOSITORY) {
@@ -12,7 +27,7 @@ if (!process.env.CMS_REPOSITORY && !process.env.GITHUB_REPOSITORY) {
 }
 const repo = resolveCmsRepository({ configured: process.env.CMS_REPOSITORY, workflow: process.env.GITHUB_REPOSITORY, remote });
 const site = JSON.parse(await readFile(new URL('../src/data/site.json', import.meta.url), 'utf8'));
-const config = makeCmsConfig({ repo, siteUrl: process.env.SITE_URL || site.url, base: process.env.BASE_PATH || '/' });
+const config = makeCmsConfig({ repo, siteUrl: process.env.SITE_URL || site.url, base: process.env.BASE_PATH || '/', theme });
 // Regenerated from node_modules every time, so nothing stale is deployed.
 await rm('public/admin/vendor', { recursive: true, force: true });
 await mkdir('public/admin/vendor', { recursive: true });
@@ -26,10 +41,15 @@ await cp('node_modules/katex/dist/katex.min.css', 'public/admin/vendor/katex/kat
 await cp('node_modules/katex/dist/fonts', 'public/admin/vendor/katex/fonts', { recursive: true, filter: source => !/\.(ttf|woff)$/.test(source) });
 await cp('node_modules/katex/LICENSE', 'public/admin/vendor/KATEX-LICENSE.txt');
 await bundlePreviewRenderer();
-// The preview iframe needs its own font declarations and subset files.
-await mkdir('public/admin/vendor/wenkai', { recursive: true });
-await cp('node_modules/lxgw-wenkai-screen-webfont/lxgwwenkaiscreen.css', 'public/admin/vendor/wenkai/lxgwwenkaiscreen.css');
-await cp('node_modules/lxgw-wenkai-screen-webfont/files', 'public/admin/vendor/wenkai/files', { recursive: true });
+// The preview iframe needs its own font declarations and only the subset files referenced in CSS.
+const wenkaiCss = await readFile('node_modules/lxgw-wenkai-screen-webfont/lxgwwenkaiscreen.css', 'utf8');
+const referencedSubsets = new Set([...wenkaiCss.matchAll(/files\/([^"')?#\s]+\.woff2)/g)].map(m => m[1]));
+await mkdir('public/admin/vendor/wenkai/files', { recursive: true });
+await writeFile('public/admin/vendor/wenkai/lxgwwenkaiscreen.css', wenkaiCss);
+await cp('node_modules/lxgw-wenkai-screen-webfont/files', 'public/admin/vendor/wenkai/files', {
+  recursive: true,
+  filter: source => !source.endsWith('.woff2') || referencedSubsets.has(path.basename(source)),
+});
 await cp('node_modules/lxgw-wenkai-screen-webfont/OFL.txt', 'public/admin/vendor/wenkai/OFL.txt');
 await cp('node_modules/lxgw-wenkai-screen-webfont/LICENSE', 'public/admin/vendor/wenkai/LICENSE');
 // JSON is also valid YAML; no template interpolation of user-controlled values.

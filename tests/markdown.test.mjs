@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import rehypeNotes, { notePrefix } from '../src/markdown/rehype-notes.mjs';
 import remarkDirective from 'remark-directive';
 import remarkAttachments from '../src/markdown/remark-attachments.mjs';
 import remarkNotebook from '../src/markdown/remark-notebook.mjs';
@@ -16,7 +17,7 @@ import { directives } from '../src/markdown/directives.mjs';
 const warnings = [];
 const processor = await createMarkdownProcessor({
   remarkPlugins: [remarkMath, remarkDirective, remarkAttachments, remarkNotebook, [remarkDirectives, { warn: message => warnings.push(message) }]],
-  rehypePlugins: [rehypeKatex],
+  rehypePlugins: [rehypeKatex, rehypeNotes],
   syntaxHighlight: false,
 });
 // A pretend content file: relative URLs resolve against its folder exactly as in the site.
@@ -31,7 +32,8 @@ const render = async (markdown, fileURL = entryFile) => (await processor.render(
 const block = (name, body, head = '') => `:::${name}${head}\n${body}\n:::\n`;
 
 // The exact markup produced by src/components/mdx/Note.astro and Mark.astro.
-const note = inner => `<label class="note-wrap"><input type="checkbox" class="note-toggle" aria-label="展开批注"><span class="note-ref"></span><span class="note">${inner}</span></label>`;
+const prefix = notePrefix(fileURLToPath(entryFile));
+const note = inner => `<span class="note-wrap"><input type="checkbox" class="note-toggle" aria-label="展开批注 1" id="${prefix}-1" aria-controls="${prefix}-1-body"><label class="note-ref" for="${prefix}-1">1</label><span class="note" id="${prefix}-1-body">${inner}</span></span>`;
 const mark = inner => `<span class="mark">${inner}</span>`;
 
 test(':note[] and :mark[] render exactly like the MDX components', async () => {
@@ -40,9 +42,9 @@ test(':note[] and :mark[] render exactly like the MDX components', async () => {
 
 test('notes keep inline Markdown, links, math and nested highlights', async () => {
   const html = await render('见 :note[**加粗** [链接](https://example.com/a_b) 与 :mark[高亮]，以及 $d_k$。]');
-  const opening = note('').replace('</span></label>', '');
+  const opening = note('').replace('</span></span>', '');
   assert.ok(html.startsWith(`<p>见 ${opening}<strong>加粗</strong> <a href="https://example.com/a_b">链接</a> 与 ${mark('高亮')}，以及 <span class="katex">`), html);
-  assert.ok(html.endsWith('。</span></label></p>'), html);
+  assert.ok(html.endsWith('。</span></span></p>'), html);
   assert.equal((html.match(/class="note-wrap"/g) ?? []).length, 1);
 });
 
@@ -128,12 +130,18 @@ test('embeds: same-origin pages and inlined snippets', async () => {
   await writeFile(path.join(entryDir, 'attachments', 'upper.HTM'), '<p>Upper</p>\n');
   assert.equal(await render('::embed{snippet=./attachments/upper.HTM}'), '<div class="embed-snippet"><p>Upper</p>\n</div>');
   await assert.rejects(render('::embed{snippet=./attachments/missing.html}'), /Embed snippet not found/);
+  warnings.length = 0;
+  assert.ok((await render('::embed{snippet=../../../../package.json}')).startsWith('<p>::embed'), 'snippet cannot escape attachments/');
+  assert.ok((await render('::embed{page="javascript:alert(1)//"}')).startsWith('<p>::embed'), 'unsafe embed scheme rejected');
+  assert.ok((await render('::embed{page=/admin/}')).startsWith('<p>::embed'), 'admin path rejected');
+  assert.equal(warnings.length, 3);
 
-  // Path confinement and file-type restrictions for snippet=
+  // Path confinement, symlink escape, and file-type restrictions for snippet=
   const outsideHtml = path.join(temp, 'outside.html');
   const outsideCanary = path.join(temp, 'canary.txt');
   const siblingDir = path.join(temp, 'src', 'content', 'projects', 'demo-secret');
   const siblingHtml = path.join(siblingDir, 'secret.html');
+  const entryRootHtml = path.join(entryDir, 'root-level.html');
   const localTxt = path.join(entryDir, 'attachments', 'note.txt');
   const escapingLink = path.join(entryDir, 'attachments', 'escape.html');
   const localNonHtmlLink = path.join(entryDir, 'attachments', 'to-txt.html');
@@ -141,20 +149,31 @@ test('embeds: same-origin pages and inlined snippets', async () => {
   await writeFile(outsideHtml, '<p>OUTSIDE_HTML_SECRET</p>\n');
   await writeFile(outsideCanary, 'INERT_CANARY_OUTSIDE_CONTENT_ROOT\n');
   await writeFile(siblingHtml, '<p>SIBLING_SECRET</p>\n');
+  await writeFile(entryRootHtml, '<p>ENTRY_ROOT_NOT_ATTACHMENTS</p>\n');
   await writeFile(localTxt, 'PLAIN_TEXT_NOT_HTML\n');
   await symlink(outsideHtml, escapingLink);
   await symlink(localTxt, localNonHtmlLink);
 
-  await assert.rejects(render('::embed{snippet=""}'), /Invalid embed snippet path/);
-  await assert.rejects(render('::embed{snippet="   "}'), /Invalid embed snippet path/);
-  await assert.rejects(render('::embed{snippet=../../../../canary.txt}'), /Invalid embed snippet path/);
-  await assert.rejects(render('::embed{snippet=../../../../outside.html}'), /Invalid embed snippet path/);
-  await assert.rejects(render('::embed{snippet=../demo-secret/secret.html}'), /Invalid embed snippet path/);
-  await assert.rejects(render(`::embed{snippet="${outsideCanary}"}`), /Invalid embed snippet path/);
-  await assert.rejects(render(`::embed{snippet="${outsideHtml}"}`), /Invalid embed snippet path/);
-  await assert.rejects(render('::embed{snippet=./attachments/escape.html}'), /Embed snippet must stay inside the entry directory/);
-  await assert.rejects(render('::embed{snippet=./attachments/note.txt}'), /Embed snippet must be an \.html or \.htm file/);
-  await assert.rejects(render('::embed{snippet=./attachments/to-txt.html}'), /Embed snippet must be an \.html or \.htm file/);
+  const rejectedSnippets = [
+    '::embed{snippet=""}',
+    '::embed{snippet="   "}',
+    '::embed{snippet=../../../../canary.txt}',
+    '::embed{snippet=../../../../outside.html}',
+    '::embed{snippet=../demo-secret/secret.html}',
+    '::embed{snippet=./root-level.html}',
+    `::embed{snippet="${outsideCanary}"}`,
+    `::embed{snippet="${outsideHtml}"}`,
+    '::embed{snippet=./attachments/escape.html}',
+    '::embed{snippet=./attachments/note.txt}',
+    '::embed{snippet=./attachments/to-txt.html}',
+  ];
+  warnings.length = 0;
+  for (const md of rejectedSnippets) {
+    const out = await render(md);
+    assert.ok(out.startsWith('<p>::embed'), `expected rejection for ${md}, got: ${out}`);
+    assert.ok(!out.includes('SECRET') && !out.includes('CANARY') && !out.includes('PLAIN_TEXT') && !out.includes('ENTRY_ROOT'), `leaked content for ${md}`);
+  }
+  assert.equal(warnings.length, rejectedSnippets.length);
 });
 
 test('bookmarks show the host and open external links in a new tab', async () => {
@@ -164,7 +183,9 @@ test('bookmarks show the host and open external links in a new tab', async () =>
   assert.ok((await render('::bookmark{url=../other/}')).includes('href="/projects/other/"'));
   warnings.length = 0;
   assert.ok((await render('::bookmark{url=javascript:alert(1)}')).startsWith('<p>::bookmark'));
-  assert.equal(warnings.length, 1);
+  assert.ok((await render('::bookmark{url=//evil.example/phish}')).startsWith('<p>::bookmark'), 'protocol-relative URLs cannot masquerade as local bookmarks');
+  assert.equal(warnings.length, 2);
+  assert.equal(notePrefix('D:\\repo\\src\\content\\projects\\demo\\index.md'), notePrefix('/home/runner/repo/src/content/projects/demo/index.md'));
 });
 
 test('{#id}, {.class} and {tilt=} work on every directive', async () => {
