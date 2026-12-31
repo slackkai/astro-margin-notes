@@ -3,6 +3,7 @@ import { isEnabled } from '../config';
 import { withBase } from './url';
 import { t } from '../i18n';
 import { contentDir, resolveContentUrl } from './content-urls.mjs';
+import { createGitLastModified } from './git-last-modified.mjs';
 
 type PostCollection = 'academic' | 'insight' | 'dailies' | 'library' | 'projects';
 
@@ -123,15 +124,12 @@ export function readingStats(body: string | undefined): { words: number; minutes
 /* ------------------------------------------------------------------
    最后修改时间：构建时读 git 提交时间；没有 git 历史时回退到 frontmatter
    ------------------------------------------------------------------ */
+const lookupGitLastModified = createGitLastModified({
+  isDev: () => Boolean(import.meta.env.DEV),
+});
+
 export async function gitLastModified(filePath: string | undefined): Promise<Date | null> {
-  if (!filePath) return null;
-  try {
-    const { execFileSync } = await import('node:child_process');
-    const out = execFileSync('git', ['log', '-1', '--format=%cI', '--', filePath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return out ? new Date(out) : null;
-  } catch {
-    return null;
-  }
+  return lookupGitLastModified(filePath);
 }
 
 /* ------------------------------------------------------------------
