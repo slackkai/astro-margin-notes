@@ -2,6 +2,7 @@
 import { withBase } from '../../utils/url';
 import { render } from 'astro:content';
 import PostLayout from '../../layouts/PostLayout.astro';
+import { config } from '../../config';
 import { getPosts, getAllTagged, formatDate, relatedTo } from '../../utils/content';
 
 export async function getStaticPaths() {
@@ -17,7 +18,7 @@ const { Content } = await render(post);
 const d = post.data;
 const title = d.title ?? formatDate(d.date);
 const label = (p: typeof post) => p.data.title ?? formatDate(p.data.date);
-const related = relatedTo(post, await getAllTagged());
+const related = config.features.relatedPosts ? relatedTo(post, await getAllTagged()) : [];
 ---
 
 <PostLayout
@@ -31,14 +32,18 @@ const related = relatedTo(post, await getAllTagged());
   date={d.date}
   updated={d.updated}
   tags={d.tags}
+  image={d.images[0]}
   related={related}
   prev={prev && { href: `/dailies/${prev.id}/`, title: label(prev) }}
   next={next && { href: `/dailies/${next.id}/`, title: label(next) }}
 >
-  <p slot="extra" class="meta">
-    {d.mood && <span>{d.mood}</span>}
-    {d.location && <span> · 📍{d.location}</span>}
-  </p>
+  {(d.mood || d.location) && (
+    <p slot="extra" class="meta">
+      {d.mood && <span>{d.mood}</span>}
+      {d.mood && d.location && <span> · </span>}
+      {d.location && <span>📍{d.location}</span>}
+    </p>
+  )}
   <Content />
   {
     d.images.length > 0 && (

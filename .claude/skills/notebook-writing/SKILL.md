@@ -54,7 +54,7 @@ npm run new -- dailies morning-run "晨跑"            # 日常自动加日期�
 | insight | `cover: ./attachments/cover.webp`、`pinned: true`、`series: { name, order }` |
 | projects | `status: active \| done \| archived \| idea`（默认 active）、`cover`、`video: ./attachments/demo.mp4`（有视频时卡片播放视频）、`stack: []`、`links: { github, demo, paper, docs }`、`featured: true` |
 | dailies | `mood`、`location`、`images: [./attachments/a.webp, …]` |
-| library | `type: book \| paper \| tool \| course \| article \| video \| dataset \| other`、`url`、`author`、`rating: 1–5`、`status: todo \| reading \| done`、`summary`（一句话评价，列表里显示）、`cover` |
+| library | `reviewed`（可选 `YYYY-MM-DD`，资源最后核验日期）、`type: book \| paper \| tool \| course \| article \| video \| dataset \| other`、`url`、`author`、`rating: 1–5`、`status: todo \| reading \| done`、`summary`（一句话评价，列表里显示）、`cover` |
 
 示例（洞见）：
 
@@ -99,7 +99,7 @@ draft: false
 ```
 
 规则：
-- 方括号里允许一层 `[…]`（链接可以，再嵌套不行）；容器指令不要互相嵌套。
+- 方括号里允许一层 `[…]`（链接可以，再嵌套不行）；容器指令需要嵌套时，外层用更多冒号（如外层 `::::fold` 包内层 `:::postit`）。
 - 只有登记过的名字会被识别，`key:value`、`10:30` 这类普通文字不受影响；不要发明新指令，新增指令要改 `src/markdown/directives.mjs` 并同步后台组件与文档（测试会检查）。
 - 相对路径按文件所在文件夹解析：`./attachments/x`、`../other-post/`、`[文档](log/index.md)` 都会变成正确地址；站外链接照常。
 - 正文不写 HTML，交互内容用 `::embed{page=…}`。脚注 `[^1]` 会自动进页边。
@@ -112,7 +112,7 @@ draft: false
 | 站名、副标题、简介、作者、域名、GitHub、邮箱、页脚结束语 `signoffs` | `src/data/site.json` |
 | 首页 Now 卡片：`updated`、`doing`、`reading`、`listening` 列表 | `src/content/now/now.md`（只有 frontmatter） |
 | 关于页：正文（frontmatter 后的 Markdown）、`highlights`、`workbench: { tools, hardware, questions }` | `src/content/about/about.md` |
-| 板块开关、功能开关、默认配色、首页机械臂、研究方向卡片 | `src/config.ts` |
+| 板块开关、功能开关、界面语言、默认配色、首页机械臂、研究方向卡片、留言 key | `src/data/theme.json` |
 | 导航自动隐藏、giscus 全站开关与仓库/分类配置 | `src/data/interactions.json` |
 
 ## 检查与发布
@@ -125,7 +125,7 @@ draft: false
 
 ## 常见问题
 
-- 页面没出现：`draft` 还是 true，或板块在 `src/config.ts` 里关闭了。
+- 页面没出现：`draft` 还是 true，或板块在 `src/data/theme.json` 里关闭了。
 - 构建报缺文件：正文引用的附件名写错，或文件不在这篇文章自己的 `attachments/` 里。
 - 日期写成字符串带引号也可以，但必须是 `YYYY-MM-DD`；`updated` 不能早于 `date` 的语义上没有限制，但显示为“更新于”。
 - 项目文档想放在项目公共附件里：写 `../attachments/x.webp` 也能用，但后台上传只会进文档自己的文件夹。

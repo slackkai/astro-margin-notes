@@ -2,20 +2,18 @@
 import { withBase } from '../../utils/url';
 import { render } from 'astro:content';
 import PostLayout from '../../layouts/PostLayout.astro';
-import { getPosts } from '../../utils/content';
+import { formatDate } from '../../utils/content';
+import { t } from '../../i18n';
+import { getArticlePaths, articleContext, articleNeighbor } from '../../utils/articles';
 
 export async function getStaticPaths() {
-  const items = await getPosts('library');
-  return items.map((post, i) => ({
-    params: { id: post.id },
-    props: { post, prev: items[i + 1], next: items[i - 1] },
-  }));
+  return getArticlePaths('library');
 }
 
 const { post, prev, next } = Astro.props;
 const { Content, headings } = await render(post);
 const d = post.data;
-const STATUS_LABEL: Record<string, string> = { todo: '待读', reading: '在读', done: '已读' };
+const context = await articleContext(post);
 ---
 
 <PostLayout
@@ -31,26 +29,29 @@ const STATUS_LABEL: Record<string, string> = { todo: '待读', reading: '在读'
   tags={d.tags}
   image={d.cover}
   headings={headings}
-  prev={prev && { href: `/library/${prev.id}/`, title: prev.data.title }}
-  next={next && { href: `/library/${next.id}/`, title: next.data.title }}
+  {...context}
+  prev={articleNeighbor(prev)}
+  next={articleNeighbor(next)}
 >
   <div slot="extra" class="lib-meta">
-    {d.author && <p class="meta">作者：{d.author}</p>}
+    {d.author && <p class="meta">{t.library.author}{d.author}</p>}
+    {d.reviewed && <p class="meta">{t.library.reviewed}<time datetime={d.reviewed.toISOString()}>{formatDate(d.reviewed)}</time></p>}
     <div class="row">
-      <span class="postit green">{d.type}</span>
-      {d.status && <span class="postit blue">{STATUS_LABEL[d.status] ?? d.status}</span>}
+      <span class="postit green">{t.library.types[d.type]}</span>
+      {d.status && <span class="postit blue">{t.library.status[d.status] ?? d.status}</span>}
       {
         d.rating && (
-          <span class="rating">
-            {'★'.repeat(d.rating)}
-            <span class="dim">{'★'.repeat(5 - d.rating)}</span>
+          <span class="rating" role="img" aria-label={t.library.rating(d.rating)}>
+            <span aria-hidden="true">
+              {'★'.repeat(d.rating)}<span class="dim">{'★'.repeat(5 - d.rating)}</span>
+            </span>
           </span>
         )
       }
       {
         d.url && (
           <a href={withBase(d.url)} target="_blank" rel="noopener" class="hand-btn small">
-            打开链接 →
+            {t.common.openLink}
           </a>
         )
       }

@@ -27,13 +27,27 @@ export function contentDir(filePath) {
 export function resolveContentUrl(url, dir) {
   if (dir === undefined || !isRelativeUrl(url)) return url;
   const [, pathPart, suffix] = url.match(/^([^?#]*)(.*)$/);
-  const pathname = path.posix.normalize('/' + (dir ? dir + '/' : '') + pathPart)
-    .replace(/\/index\.mdx?$/, '/').replace(/\.mdx?$/, '/');
+  let pathname = path.posix.normalize('/' + (dir ? dir + '/' : '') + pathPart);
+  // Markdown inside attachments is a downloadable source, not a collection route.
+  if (!pathname.split('/').includes('attachments')) {
+    pathname = pathname.replace(/\/index\.mdx?$/, '/').replace(/\.mdx?$/, '/');
+  }
   return pathname + suffix;
 }
 
-/** Rewrite relative src/href/poster attributes in raw HTML (snippets and inline HTML in Markdown). */
+/** Rewrite every candidate URL inside an HTML srcset attribute. */
+export function rewriteSrcset(srcset, mapUrl) {
+  if (typeof srcset !== 'string' || !srcset.trim() || /^\s*data:/i.test(srcset)) return srcset;
+  return srcset.split(',').map((part) => {
+    const match = part.match(/^(\s*)(\S+)([\s\S]*)$/);
+    return match ? `${match[1]}${mapUrl(match[2])}${match[3]}` : part;
+  }).join(',');
+}
+
+/** Rewrite relative src/href/poster/srcset attributes in raw HTML (snippets and inline HTML in Markdown). */
 export function rewriteHtmlUrls(html, dir) {
   if (dir === undefined) return html;
-  return html.replace(/(\s(?:src|href|poster)\s*=\s*)(["'])([^"']*)\2/g, (match, prefix, quote, url) => `${prefix}${quote}${resolveContentUrl(url, dir)}${quote}`);
+  return html
+    .replace(/(\s(?:src|href|poster)\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix, quote, url) => `${prefix}${quote}${resolveContentUrl(url, dir)}${quote}`)
+    .replace(/(\ssrcset\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix, quote, value) => `${prefix}${quote}${rewriteSrcset(value, url => resolveContentUrl(url, dir))}${quote}`);
 }

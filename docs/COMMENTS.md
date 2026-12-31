@@ -4,14 +4,14 @@
 
 ## 接入 GitHub
 
-评论使用你选择的公开仓库的 Discussions，建议分类为 `Announcements`。可以使用网站源码仓库，也可以使用独立评论仓库；主题默认留空，配置完整后才加载。
+本网站使用公开仓库 `slackkai/latentk.com` 的 Discussions，分类为 `Announcements`。文章源码和评论存放在同一仓库。
 
 1. 仓库 Settings → General → Features 中开启 Discussions。
-2. 安装 [giscus GitHub App](https://github.com/apps/giscus)，选择 **Only select repositories** 并选中自己的评论仓库。仓库公开和 Discussions 开启并不能替代 App 安装。
+2. 安装 [giscus GitHub App](https://github.com/apps/giscus)，选择 **Only select repositories → slackkai/latentk.com**。仓库公开和 Discussions 开启并不能替代 App 安装。
 3. 在 [giscus 配置页](https://giscus.app/zh-CN) 输入仓库，确认检查通过并选择 Announcements 分类。
 4. 后台“站点设置 → 导航与评论”填写仓库名、仓库 ID、分类名、分类 ID，开启全站评论。对应 `src/data/interactions.json`；公开 ID 不是凭据，不需要 GitHub token。
 
-主题仓库提供空的仓库配置，启用时填入自己的仓库，避免评论写入其他站点。
+个人站已填写上述仓库与分类的实际 ID，并已验证评论区加载。主题仓库提供空的仓库配置，启用时填入自己的仓库，避免评论写入其他站点。
 
 ## 按文章开关
 

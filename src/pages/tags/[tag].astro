@@ -1,4 +1,5 @@
 ---
+import { t } from '../../i18n';
 import { withBase } from '../../utils/url';
 import { tagSlug } from '../../utils/base-path.mjs';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -18,11 +19,11 @@ export async function getStaticPaths() {
 const { tag, entries } = Astro.props;
 ---
 
-<BaseLayout title={`#${tag}`} description={`标签「${tag}」下的全部内容`}>
+<BaseLayout title={`#${tag}`} description={t.tags.tagDesc(tag)}>
   <section class="container section">
-    <a href={withBase('/tags/')} class="postit reveal" style="--i:0">🏷️ 全部标签</a>
+    <a href={withBase('/tags/')} class="postit reveal" style="--i:0">{t.tags.allTags}</a>
     <h1 class="page-title reveal" style="--i:1">#{tag}</h1>
-    <p class="page-desc reveal" style="--i:2">{entries.length} 条内容</p>
+    <p class="page-desc reveal" style="--i:2">{t.tags.count(entries.length)}</p>
 
     <div class="grid">
       {
@@ -31,7 +32,7 @@ const { tag, entries } = Astro.props;
             href={withBase(entryHref(e))}
             title={e.data.title ?? formatDate(e.data.date)}
             date={e.data.date}
-            description={e.data.description}
+            description={e.data.description ?? ('summary' in e.data ? e.data.summary : undefined)}
             badge={`${SECTIONS[e.collection].emoji} ${SECTIONS[e.collection].label}`}
             rotate={i % 2 ? 0.4 : -0.4}
             index={3 + i}

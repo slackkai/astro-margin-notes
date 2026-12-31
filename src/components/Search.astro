@@ -7,7 +7,7 @@
 import { t } from '../i18n';
 ---
 
-<button class="search-btn" id="search-btn" aria-label={t.search.label} title={t.search.title}>
+<button class="search-btn" id="search-btn" type="button" aria-label={t.search.label} title={t.search.title}>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
     <circle cx="11" cy="11" r="7" />
     <path d="m20 20-3.5-3.5" />
@@ -19,7 +19,7 @@ import { t } from '../i18n';
   id="search-modal"
   aria-label={t.search.dialog}
   data-hint={t.search.hint}
-  data-unavailable={import.meta.env.DEV ? t.search.notBuilt : t.search.unavailable}
+  data-unavailable={t.search.unavailable}
   data-no-results={t.search.noResults}
   data-results-one={t.search.results(1)}
   data-results-many={t.search.results(2).replace('2', '{n}')}
@@ -301,7 +301,7 @@ import { t } from '../i18n';
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
       else if (e.key === 'Enter') {
         const a = listEl.querySelectorAll('li a')[Math.max(active, 0)] as HTMLAnchorElement | undefined;
-        if (a) { e.preventDefault(); close(); location.href = a.href; }
+        if (a) { e.preventDefault(); close(); a.click(); }
       }
     });
 
@@ -310,9 +310,13 @@ import { t } from '../i18n';
     modalEl.addEventListener('cancel', () => { ++seq; });
     backdrop.addEventListener('click', close);
     document.addEventListener('keydown', (e) => {
-      const typing = (e.target as HTMLElement)?.matches?.('input, textarea, [contenteditable]');
+      if (e.defaultPrevented) return;
+      const typing = Boolean((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
       if (e.key === 'Escape' && modalEl.open) close();
-      else if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+      else if (
+        ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) &&
+        !document.querySelector('dialog.image-viewer[open]')
+      ) {
         e.preventDefault();
         open();
       }

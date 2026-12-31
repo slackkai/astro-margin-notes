@@ -22,10 +22,11 @@ const listening = now?.data.listening ?? [];
 const manualReading = now?.data.reading ?? [];
 const updated = now?.data.updated;
 const sep = config.lang === 'en' ? ', ' : '；';
+const listSep = config.lang === 'en' ? ', ' : '、';
 ---
 
 {
-  now && (
+  now && (doing.length || listening.length || libReading.length || manualReading.length) > 0 && (
     <article class="index-card reveal" style={`--i:${index}`}>
       <svg class="clip left" viewBox="0 0 24 48" aria-hidden="true">
         <path d="M8 44 V10 a4 4 0 0 1 8 0 V38 a2 2 0 0 1 -4 0 V14" />
@@ -52,10 +53,10 @@ const sep = config.lang === 'en' ? ', ' : '；';
               {libReading.map((r, i) => (
                 <>
                   <a href={withBase(`/library/${r.id}/`)}>{r.data.title}</a>
-                  {(i < libReading.length - 1 || manualReading.length > 0) && '、'}
+                  {(i < libReading.length - 1 || manualReading.length > 0) && listSep}
                 </>
               ))}
-              {manualReading.join('、')}
+              {manualReading.join(listSep)}
             </dd>
           </>
         )}

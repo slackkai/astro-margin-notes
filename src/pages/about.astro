@@ -14,27 +14,38 @@ const highlights = about?.data.highlights.length
   ? about.data.highlights
   : ENABLED_SECTIONS.map((s) => ({ title: s.label, desc: s.desc }));
 const workbench = about?.data.workbench;
+const hasWorkbench = workbench && (workbench.tools.length + workbench.hardware.length + workbench.questions.length) > 0;
+const colon = config.lang === 'en' ? ': ' : '：';
+const guestbookReady = config.features.guestbook && Boolean(config.guestbook.web3formsKey);
+const contactParts = [
+  SITE.github && { label: 'GitHub', href: withBase(SITE.github), external: true },
+  SITE.email && { label: SITE.email, href: `mailto:${SITE.email}`, external: false },
+  guestbookReady && { label: t.about.guestbookLink, href: withBase('/guestbook/'), external: false },
+].filter(Boolean) as { label: string; href: string; external: boolean }[];
 ---
 
-<BaseLayout title="关于" description={`关于 ${SITE.title} 和它的作者`}>
+<BaseLayout title={t.about.pageTitle} description={t.about.pageDesc(SITE.title)}>
   <section class="container section">
-    <span class="postit reveal" style="--i:0">👋 你好</span>
-    <h1 class="page-title reveal" style="--i:1">About</h1>
+    <span class="postit reveal" style="--i:0">{t.about.badge}</span>
+    <h1 class="page-title reveal" style="--i:1">{t.about.title}</h1>
 
     <div class="about-grid">
       <div class="prose about-text reveal" style="--i:2">
         {Intro ? <Intro /> : <p>{t.about.defaultIntro(SITE.author)}</p>}
         <h2>{t.about.whatsHere}</h2>
         <ul>
-          {highlights.map((h) => <li><strong>{h.title}</strong>{h.desc && `：${h.desc}`}</li>)}
+          {highlights.map((h) => <li><strong>{h.title}</strong>{h.desc && `${colon}${h.desc}`}</li>)}
         </ul>
-        <h2>联系</h2>
+        {contactParts.length > 0 && <>
+        <h2>{t.about.contact}</h2>
         <p>
-          {SITE.github && <a href={withBase(SITE.github)} target="_blank" rel="noopener">GitHub</a>}
-          {SITE.email && <span> · <a href={withBase(`mailto:${SITE.email}`)}>{SITE.email}</a></span>}
-          {config.features.guestbook && <span> · <a href={withBase('/guestbook/')}>给我留言</a></span>}
-        </p>
-        <p class="meta">本站使用 <a href="https://astro.build" target="_blank" rel="noopener">Astro</a> 构建，托管在 GitHub Pages。</p>
+          {contactParts.map((item, i) => (
+            <>
+              {i > 0 && ' · '}
+              <a href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener' : undefined}>{item.label}</a>
+            </>
+          ))}
+        </p></>}
       </div>
 
       <aside class="hand-card about-card reveal taped" style="--i:3; --r:1deg">
@@ -44,7 +55,7 @@ const workbench = about?.data.workbench;
       </aside>
     </div>
 
-    {workbench && <h2 class="bench-title reveal" style="--i:4">{t.about.workbench} {t.about.workbenchEn && <span class="muted-zh">{t.about.workbenchEn}</span>}</h2>}
+    {hasWorkbench && <h2 class="bench-title reveal" style="--i:4">{t.about.workbench}</h2>}
     {workbench && <Workbench workbench={workbench} />}
   </section>
 </BaseLayout>
@@ -53,12 +64,6 @@ const workbench = about?.data.workbench;
   .bench-title {
     font-size: 1.8rem;
     margin: 3rem 0 1.25rem;
-  }
-  .muted-zh {
-    font-size: 1rem;
-    font-weight: 400;
-    color: var(--pencil-45);
-    margin-left: 0.25rem;
   }
   .about-grid {
     display: grid;

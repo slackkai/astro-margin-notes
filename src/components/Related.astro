@@ -5,6 +5,7 @@ import { withBase } from '../utils/url';
  */
 import PostCard from './PostCard.astro';
 import { SECTIONS, type SectionKey } from '../config';
+import { t } from '../i18n';
 import { entryHref, formatDate, type TaggedEntry } from '../utils/content';
 
 interface Props {
@@ -17,7 +18,7 @@ const { entries } = Astro.props;
   entries.length > 0 && (
     <section class="related">
       <h2 class="related-title">
-        <span class="postit">🔗 相关</span>
+        <span class="postit">{t.post.related}</span>
       </h2>
       <div class="related-grid">
         {entries.map((e, i) => (
@@ -25,7 +26,7 @@ const { entries } = Astro.props;
             href={withBase(entryHref(e))}
             title={e.data.title ?? formatDate(e.data.date)}
             date={e.data.date}
-            description={e.data.description}
+            description={e.data.description ?? ('summary' in e.data ? e.data.summary : undefined)}
             badge={`${SECTIONS[e.collection as SectionKey].emoji} ${SECTIONS[e.collection as SectionKey].label}`}
             rotate={i % 2 ? 0.4 : -0.4}
             index={i}
