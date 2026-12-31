@@ -117,7 +117,7 @@ test('migrate-bundles blocks .. path traversal and keeps valid uploads working',
   }
 });
 
-test('migrate-bundles blocks symlinks inside public/uploads pointing outside', async () => {
+test('migrate-bundles blocks symlinks inside public/uploads pointing outside', async (t) => {
   const workDir = await mkdtemp(path.join(tmpdir(), 'migrate-bundles-symlink-'));
   try {
     const site = path.join(workDir, 'site');
@@ -132,8 +132,16 @@ test('migrate-bundles blocks symlinks inside public/uploads pointing outside', a
     await writeFile(outsideNested, 'secret-nested');
     const fileLink = path.join(site, 'public/uploads/escape-link.txt');
     const dirLink = path.join(site, 'public/uploads/escape-dir');
-    await symlink(outsideFile, fileLink);
-    await symlink(outsideDir, dirLink);
+    try {
+      await symlink(outsideFile, fileLink);
+      await symlink(outsideDir, dirLink);
+    } catch (error) {
+      if (process.platform === 'win32' && error?.code === 'EPERM') {
+        t.skip('Creating symlinks requires elevated privileges or Developer Mode on Windows');
+        return;
+      }
+      throw error;
+    }
 
     const mdPath = path.join(site, 'src/content/insight/sample/index.md');
     const originalMd = '![a](/uploads/escape-link.txt)\n![b](/uploads/escape-dir/nested.txt)\n';

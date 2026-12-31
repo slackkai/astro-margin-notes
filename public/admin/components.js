@@ -1,3 +1,4 @@
+const registerEditor = value => CMS.registerEditorComponent(globalThis.NotebookMarkdown?.localizeEditor?.(value) || value);
 /* global CMS, katex */
 // Editor components for the notebook Markdown syntax (docs/SYNTAX.md). Every family in
 // src/markdown/directives.mjs has a component here; tests/markdown.test.mjs checks the ids.
@@ -6,7 +7,12 @@
 
 const inlineText = String.raw`(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)`;
 const oneLine = text => String(text ?? '').replace(/\s*\n\s*/g, ' ').trim();
-const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const safePreviewUrl = value => {
+  const url = String(value ?? '').trim();
+  return /^(?:https?:\/\/|\/(?!\/)|\.\.?\/)/i.test(url) ? escapeHtml(url) : '#';
+};
+const pickAllowed = (value, allowed, fallback = '') => (allowed.includes(value) ? value : fallback);
 const bracket = title => (oneLine(title) ? `[${oneLine(title)}]` : '');
 // {key=value flag} in remark-directive syntax; values with spaces, quotes or = are quoted.
 const attrs = pairs => {
@@ -19,7 +25,11 @@ const attrs = pairs => {
 };
 const parseAttrs = source => {
   const out = {};
-  for (const m of String(source ?? '').matchAll(/([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s}]+)))?/g)) out[m[1]] = m[2] ?? m[3] ?? m[4] ?? true;
+  const unquote = s => s.replace(/&quot;/g, '"');
+  for (const m of String(source ?? '').matchAll(/([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s}]+)))?/g)) {
+    const raw = m[2] ?? m[3] ?? m[4];
+    out[m[1]] = raw !== undefined ? unquote(raw) : true;
+  }
   return out;
 };
 const choice = (name, label, options, extra = {}) => ({ name, label, widget: 'select', options, ...extra });
@@ -31,7 +41,7 @@ const wrap = (open, content, close) => `${open}\n\n${String(content ?? '')}\n\n$
 const KIND_LABELS = { tip: '💡 提示', warn: '⚠️ 注意', info: '📌 说明', question: '❓ 疑问' };
 
 /* ---------- inline: toolbar buttons ---------- */
-CMS.registerEditorComponent({
+registerEditor({
   id: 'note',
   label: '页边批注',
   icon: 'sticky_note_2',
@@ -41,10 +51,10 @@ CMS.registerEditorComponent({
   fields: [{ name: 'text', label: '批注内容', widget: 'text', hint: '支持 **加粗**、[链接](url) 和 $行内公式$。' }],
   pattern: new RegExp(String.raw`:note\[${inlineText}\]`),
   toBlock: ({ text = '' }) => `:note[${oneLine(text)}]`,
-  toPreview: ({ text = '' }) => `<label class="note-wrap"><span class="note-ref"></span><span class="note">${text}</span></label>`,
+  toPreview: ({ text = '' }) => `<label class="note-wrap"><span class="note-ref"></span><span class="note">${escapeHtml(text)}</span></label>`,
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'mark',
   label: '荧光笔',
   icon: 'ink_highlighter',
@@ -57,10 +67,13 @@ CMS.registerEditorComponent({
   ],
   pattern: new RegExp(String.raw`:mark\[${inlineText}\](?:\{(?<color>green|pink|yellow)\})?`),
   toBlock: ({ text = '', color }) => `:mark[${oneLine(text)}]${color ? `{${color}}` : ''}`,
-  toPreview: ({ text = '', color }) => `<span class="mark${color ? ` mark-${color}` : ''}">${text}</span>`,
+  toPreview: ({ text = '', color }) => {
+    const safeColor = pickAllowed(color, ['green', 'pink', 'yellow']);
+    return `<span class="mark${safeColor ? ` mark-${safeColor}` : ''}">${escapeHtml(text)}</span>`;
+  },
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'pen',
   label: '红笔',
   icon: 'draw',
@@ -76,12 +89,15 @@ CMS.registerEditorComponent({
   ],
   pattern: new RegExp(String.raw`:pen\[${inlineText}\](?:\{(?<kind>circle|wavy|box|strike|hide)\})?`),
   toBlock: ({ text = '', kind = 'circle' }) => `:pen[${oneLine(text)}]${kind === 'circle' ? '' : `{${kind}}`}`,
-  toPreview: ({ text = '', kind = 'circle' }) => (kind === 'hide'
-    ? `<span class="pen pen-hide"><span class="pen-hidden">${text}</span></span>`
-    : `<span class="pen pen-${kind}">${text}</span>`),
+  toPreview: ({ text = '', kind = 'circle' }) => {
+    const safeKind = pickAllowed(kind, ['circle', 'wavy', 'box', 'strike', 'hide'], 'circle');
+    return safeKind === 'hide'
+      ? `<span class="pen pen-hide"><span class="pen-hidden">${escapeHtml(text)}</span></span>`
+      : `<span class="pen pen-${safeKind}">${escapeHtml(text)}</span>`;
+  },
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'stamp',
   label: '印章',
   icon: 'approval',
@@ -94,11 +110,14 @@ CMS.registerEditorComponent({
   ],
   pattern: new RegExp(String.raw`:stamp\[${inlineText}\](?:\{(?<color>red|blue|green)\})?`),
   toBlock: ({ text = '', color = 'red' }) => `:stamp[${oneLine(text)}]${color === 'red' ? '' : `{${color}}`}`,
-  toPreview: ({ text = '', color = 'red' }) => `<span class="stamp stamp-${color}">${text}</span>`,
+  toPreview: ({ text = '', color = 'red' }) => {
+    const safeColor = pickAllowed(color, ['red', 'blue', 'green'], 'red');
+    return `<span class="stamp stamp-${safeColor}">${escapeHtml(text)}</span>`;
+  },
 });
 
 /* ---------- blocks: Insert menu ---------- */
-CMS.registerEditorComponent({
+registerEditor({
   id: 'postit',
   label: '便利贴',
   icon: 'sticky_note_2',
@@ -118,7 +137,7 @@ CMS.registerEditorComponent({
     body, '</aside>'),
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'note-block',
   label: '页边批注（多段）',
   icon: 'edit_note',
@@ -130,7 +149,7 @@ CMS.registerEditorComponent({
   toPreview: ({ title, body }) => wrap(`<aside class="note-block">${title ? `<p class="note-block-title">${escapeHtml(title)}</p>` : ''}`, body, '</aside>'),
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'photos',
   label: '相片',
   icon: 'photo_library',
@@ -155,7 +174,7 @@ CMS.registerEditorComponent({
     `<figure class="photo"><img src="${escapeHtml(p.image)}" alt="">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`,
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'fold',
   label: '折页',
   icon: 'unfold_more',
@@ -168,7 +187,7 @@ CMS.registerEditorComponent({
   toPreview: ({ title, open, body }) => wrap(`<details class="fold"${open ? ' open' : ''}><summary class="fold-summary">${escapeHtml(title || '展开')}</summary><div class="fold-body">`, body, '</div></details>'),
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'steps',
   label: '步骤 / 时间线',
   icon: 'format_list_numbered',
@@ -184,7 +203,7 @@ CMS.registerEditorComponent({
   toPreview: ({ timeline, body }) => wrap(`<div class="steps${timeline ? ' steps-timeline' : ''}">`, body, '</div>'),
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'layout',
   label: '版式：加宽 / 分栏',
   icon: 'view_column',
@@ -204,7 +223,7 @@ CMS.registerEditorComponent({
   toPreview: ({ mode, cols, body }) => wrap(`<div class="layout ${mode === 'cols' ? 'layout-cols' : 'layout-wide'}" style="--cols:${cols || 2}">`, body, '</div>'),
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'video',
   label: '视频',
   icon: 'smart_display',
@@ -229,7 +248,7 @@ CMS.registerEditorComponent({
     `<figure class="media-frame"><div class="media-facade" style="aspect-ratio:16/9">${poster ? `<img src="${escapeHtml(poster)}" alt="">` : ''}<span class="media-play">▶ ${source === 'file' ? escapeHtml(file || '视频') : `${source} · ${escapeHtml(id || '')}`}</span></div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`,
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'embed',
   label: '嵌入 HTML',
   icon: 'code_blocks',
@@ -251,7 +270,7 @@ CMS.registerEditorComponent({
     `<figure class="media-frame"><div class="media-facade" style="aspect-ratio:16/6"><span class="media-play">${kind === 'snippet' ? '片段' : '嵌入页面'} · ${escapeHtml(path || '')}</span></div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`,
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'bookmark',
   label: '链接卡片',
   icon: 'bookmark',
@@ -259,7 +278,7 @@ CMS.registerEditorComponent({
   summary: '{{title}}',
   fields: [
     { name: 'title', label: '标题' },
-    { name: 'url', label: '链接', pattern: ['^(https?://|/|\\./).+', '请输入完整的 http(s) 链接或站内��径'] },
+    { name: 'url', label: '链接', pattern: ['^(https?://|/(?!/)\\S*|\\./.+)', '请输入完整的 http(s) 链接或站内路径'] },
     { name: 'desc', label: '一句话说明', required: false },
     { name: 'image', label: '缩略图', widget: 'image', required: false },
   ],
@@ -270,10 +289,10 @@ CMS.registerEditorComponent({
   },
   toBlock: ({ title, url, desc, image }) => `::bookmark${bracket(title)}${attrs([['url', url], ['desc', desc], ['image', image]])}`,
   toPreview: ({ title, url, desc, image }) =>
-    `<a class="bookmark hand-card" href="${escapeHtml(url)}">${image ? `<img class="bookmark-image" src="${escapeHtml(image)}" alt="">` : ''}<span class="bookmark-title">${escapeHtml(title || url)}</span>${desc ? `<span class="bookmark-desc">${escapeHtml(desc)}</span>` : ''}<span class="bookmark-host">${escapeHtml(url)}</span></a>`,
+    `<a class="bookmark hand-card" href="${safePreviewUrl(url)}">${image ? `<img class="bookmark-image" src="${safePreviewUrl(image)}" alt="">` : ''}<span class="bookmark-title">${escapeHtml(title || url)}</span>${desc ? `<span class="bookmark-desc">${escapeHtml(desc)}</span>` : ''}<span class="bookmark-host">${escapeHtml(url)}</span></a>`,
 });
 
-CMS.registerEditorComponent({
+registerEditor({
   id: 'math-block',
   label: '公式（独立一行）',
   icon: 'function',

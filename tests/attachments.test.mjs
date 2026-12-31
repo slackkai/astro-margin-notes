@@ -13,12 +13,14 @@ test('attachment URLs map to src/content paths, with and without a deployment ba
   assert.equal(attachmentPath('/attachments/x.webp'), undefined, 'must be inside a section');
   assert.equal(attachmentPath('/projects/arm/index.html'), undefined, 'only attachment folders are served');
   assert.equal(attachmentPath('/projects/attachments/../../package.json'), undefined, 'no traversal');
+  assert.equal(attachmentPath('/projects/arm/attachments/..%5Cindex.md'), undefined, 'no backslash traversal on Windows');
+  assert.equal(attachmentPath('/projects/arm/attachments/.hidden'), undefined, 'hidden files stay private');
   assert.equal(attachmentPath('/projects/attachments/%zz'), undefined, 'bad escapes are ignored');
 });
 
 test('draft detection reads only the YAML block', () => {
   assert.equal(isDraftSource('---\ntitle: x\ndraft: true\n---\nbody'), true);
-  assert.equal(isDraftSource('---\r\ntitle: x\r\ndraft: true\r\n---\r\nbody'), true);
+  assert.equal(isDraftSource('\uFEFF---\r\ntitle: x\r\ndraft: true # wip\r\n---\r\nbody'), true);
   assert.equal(isDraftSource('---\ntitle: x\ndraft: false\n---\ndraft: true'), false);
   assert.equal(isDraftSource('no frontmatter\ndraft: true'), false);
 });
@@ -32,11 +34,18 @@ test('attachments folders are found for bundles and sections; draft bundles stay
     };
     await make('projects/live', '---\ndraft: false\n---\n');
     await make('projects/hidden', '---\ndraft: true\n---\n');
+    await make('projects/hidden/doc', '---\ntitle: child of draft\ndraft: false\n---\n');
     await make('projects/live/doc', '---\ntitle: doc\n---\n');
     await make('dailies');
     await mkdir(path.join(root, '.git', 'attachments'), { recursive: true });
     const found = (await findAttachmentDirs(root)).map(({ dir, published }) => [path.relative(root, dir).split(path.sep).join('/'), published]).sort();
-    assert.deepEqual(found, [['dailies/attachments', true], ['projects/hidden/attachments', false], ['projects/live/attachments', true], ['projects/live/doc/attachments', true]]);
+    assert.deepEqual(found, [
+      ['dailies/attachments', true],
+      ['projects/hidden/attachments', false],
+      ['projects/hidden/doc/attachments', false],
+      ['projects/live/attachments', true],
+      ['projects/live/doc/attachments', true],
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -54,11 +63,13 @@ test('content directories and relative URL resolution', () => {
   assert.equal(resolveContentUrl('attachments/a.webp?v=2#x', 'dailies'), '/dailies/attachments/a.webp?v=2#x');
   assert.equal(resolveContentUrl('../other/', 'projects/arm'), '/projects/other/');
   assert.equal(resolveContentUrl('log/index.md', 'projects/arm'), '/projects/arm/log/');
+  assert.equal(resolveContentUrl('./attachments/outline.md?download=1#intro', 'library'), '/library/attachments/outline.md?download=1#intro');
+  assert.equal(resolveContentUrl('./attachments/demo/index.mdx', 'projects/arm'), '/projects/arm/attachments/demo/index.mdx');
   assert.equal(resolveContentUrl('../../insight/post.mdx', 'projects/arm'), '/insight/post/');
   assert.equal(resolveContentUrl('../../../../etc/passwd', 'projects/arm'), '/etc/passwd', 'normalised, never escapes the site root');
   assert.equal(resolveContentUrl('/uploads/a.webp', 'projects/arm'), '/uploads/a.webp');
   assert.equal(resolveContentUrl('https://x.test/a', 'projects/arm'), 'https://x.test/a');
   assert.equal(resolveContentUrl('./a.png', undefined), './a.png');
-  assert.equal(rewriteHtmlUrls('<img src="attachments/a.png"> <a href=\'../x/\'>x</a> <video poster="/p.png" src="https://x.test/v.mp4">', 'dailies'),
-    '<img src="/dailies/attachments/a.png"> <a href=\'/x/\'>x</a> <video poster="/p.png" src="https://x.test/v.mp4">');
+  assert.equal(rewriteHtmlUrls('<picture><source srcset="./attachments/m.svg 1x, attachments/m2.svg 2x"><img src="attachments/a.png"></picture> <a href=\'../x/\'>x</a> <video poster="/p.png" src="https://x.test/v.mp4">', 'dailies'),
+    '<picture><source srcset="/dailies/attachments/m.svg 1x, /dailies/attachments/m2.svg 2x"><img src="/dailies/attachments/a.png"></picture> <a href=\'/x/\'>x</a> <video poster="/p.png" src="https://x.test/v.mp4">');
 });

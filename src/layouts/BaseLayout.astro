@@ -14,11 +14,10 @@ interface Props {
   image?: string;
   type?: 'website' | 'article';
   publishedTime?: Date;
-  /** 页脚是否显示随机结束语 */
-  signoff?: boolean;
+  modifiedTime?: Date;
   searchIndex?: boolean;
 }
-const { signoff = true, searchIndex = false, ...head } = Astro.props;
+const { searchIndex = false, ...head } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const section = Astro.url.pathname.slice(base.length).split('/')[1];
 const hiddenSection = Object.hasOwn(config.sections, section) && !config.sections[section as keyof typeof config.sections].enabled;
@@ -32,13 +31,13 @@ const noindex = hiddenSection || section === '404' || section === 'drafts' || se
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <ClientRouter />
   </head>
-  <body>
+  <body data-viewer-labels={JSON.stringify(t.md.viewer)} data-note-read={t.md.readNote} data-note-expand={t.md.note} data-code-copy={String(config.features.codeCopy)} data-code-copy-label={t.md.copy} data-code-copied-label={t.md.copied} data-image-zoom={String(config.features.imageZoom)} data-copy-failed={t.md.copyFailed} data-image-label={t.md.zoom} data-image-close={t.md.closeImage}>
     <a class="skip sr-only" href="#main">{t.common.skipToContent}</a>
     <Header />
     <main id="main" transition:name="main" data-pagefind-body={searchIndex && !noindex || undefined} data-pagefind-ignore={noindex || undefined}>
       <slot />
     </main>
-    <Footer signoff={signoff} />
+    <Footer />
     <script>
       import '../scripts/prose';
     </script>
