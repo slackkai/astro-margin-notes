@@ -3,6 +3,7 @@ import { isEnabled } from '../config';
 import { withBase } from './url';
 import { t } from '../i18n';
 import { contentDir, resolveContentUrl } from './content-urls.mjs';
+import { createGitLastModified } from './git-last-modified.mjs';
 import { readingStats as countReading, relatedTo as rankRelated, compareEntriesDesc } from './editorial.mjs';
 
 type PostCollection = 'academic' | 'insight' | 'dailies' | 'library' | 'projects';
@@ -133,55 +134,12 @@ export function readingStats(body: string | undefined): { words: number; minutes
 /* ------------------------------------------------------------------
    最后修改时间：构建时读 git 提交时间；没有 git 历史时回退到 frontmatter
    ------------------------------------------------------------------ */
-let gitModifiedMap: Promise<Map<string, Date>> | undefined;
-
-function normalizeContentRepoPath(filePath: string): string {
-  const posix = filePath.replace(/\\/g, '/');
-  const idx = posix.lastIndexOf('/src/content/');
-  return idx >= 0 ? posix.slice(idx + 1) : posix;
-}
-
-async function loadGitModifiedMap(): Promise<Map<string, Date>> {
-  const map = new Map<string, Date>();
-  try {
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
-    const { stdout } = await promisify(execFile)(
-      'git',
-      ['-c', 'core.quotepath=false', 'log', '--format=COMMIT:%cI', '--name-only', '--', 'src/content'],
-      { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024 },
-    );
-    let current: Date | null = null;
-    for (const raw of stdout.split(/\r?\n/)) {
-      const line = raw.trim();
-      if (!line) continue;
-      if (line.startsWith('COMMIT:')) {
-        const parsed = new Date(line.slice(7));
-        current = Number.isNaN(parsed.getTime()) ? null : parsed;
-      } else if (current && !map.has(line)) {
-        map.set(line, current);
-      }
-    }
-  } catch { /* Fall back to single-file git log. */ }
-  return map;
-}
+const lookupGitLastModified = createGitLastModified({
+  isDev: () => Boolean(import.meta.env.DEV),
+});
 
 export async function gitLastModified(filePath: string | undefined): Promise<Date | null> {
-  if (!filePath) return null;
-  if (!import.meta.env.DEV) {
-    gitModifiedMap ??= loadGitModifiedMap();
-    const cached = (await gitModifiedMap).get(normalizeContentRepoPath(filePath));
-    if (cached) return cached;
-  }
-  try {
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
-    const { stdout } = await promisify(execFile)('git', ['log', '-1', '--format=%cI', '--', filePath], { encoding: 'utf8', timeout: 5000 });
-    const value = stdout.trim();
-    return value ? new Date(value) : null;
-  } catch {
-    return null;
-  }
+  return lookupGitLastModified(filePath);
 }
 
 /* ------------------------------------------------------------------
