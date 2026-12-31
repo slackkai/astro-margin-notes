@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -125,7 +125,36 @@ test('embeds: same-origin pages and inlined snippets', async () => {
   assert.ok((await render('::embed{page=./attachments/demo/index.html}')).includes('src="/projects/demo/attachments/demo/index.html" loading="lazy" title="嵌入页面"></iframe>'));
   assert.equal(await render('::embed[图]{snippet=./attachments/figure.html}'),
     '<div class="embed-snippet"><figure><img src="/projects/demo/attachments/plot.svg" alt=""><figcaption>Plot</figcaption></figure>\n<p class="embed-caption">图</p></div>');
+  await writeFile(path.join(entryDir, 'attachments', 'upper.HTM'), '<p>Upper</p>\n');
+  assert.equal(await render('::embed{snippet=./attachments/upper.HTM}'), '<div class="embed-snippet"><p>Upper</p>\n</div>');
   await assert.rejects(render('::embed{snippet=./attachments/missing.html}'), /Embed snippet not found/);
+
+  // Path confinement and file-type restrictions for snippet=
+  const outsideHtml = path.join(temp, 'outside.html');
+  const outsideCanary = path.join(temp, 'canary.txt');
+  const siblingDir = path.join(temp, 'src', 'content', 'projects', 'demo-secret');
+  const siblingHtml = path.join(siblingDir, 'secret.html');
+  const localTxt = path.join(entryDir, 'attachments', 'note.txt');
+  const escapingLink = path.join(entryDir, 'attachments', 'escape.html');
+  const localNonHtmlLink = path.join(entryDir, 'attachments', 'to-txt.html');
+  await mkdir(siblingDir, { recursive: true });
+  await writeFile(outsideHtml, '<p>OUTSIDE_HTML_SECRET</p>\n');
+  await writeFile(outsideCanary, 'INERT_CANARY_OUTSIDE_CONTENT_ROOT\n');
+  await writeFile(siblingHtml, '<p>SIBLING_SECRET</p>\n');
+  await writeFile(localTxt, 'PLAIN_TEXT_NOT_HTML\n');
+  await symlink(outsideHtml, escapingLink);
+  await symlink(localTxt, localNonHtmlLink);
+
+  await assert.rejects(render('::embed{snippet=""}'), /Invalid embed snippet path/);
+  await assert.rejects(render('::embed{snippet="   "}'), /Invalid embed snippet path/);
+  await assert.rejects(render('::embed{snippet=../../../../canary.txt}'), /Invalid embed snippet path/);
+  await assert.rejects(render('::embed{snippet=../../../../outside.html}'), /Invalid embed snippet path/);
+  await assert.rejects(render('::embed{snippet=../demo-secret/secret.html}'), /Invalid embed snippet path/);
+  await assert.rejects(render(`::embed{snippet="${outsideCanary}"}`), /Invalid embed snippet path/);
+  await assert.rejects(render(`::embed{snippet="${outsideHtml}"}`), /Invalid embed snippet path/);
+  await assert.rejects(render('::embed{snippet=./attachments/escape.html}'), /Embed snippet must stay inside the entry directory/);
+  await assert.rejects(render('::embed{snippet=./attachments/note.txt}'), /Embed snippet must be an \.html or \.htm file/);
+  await assert.rejects(render('::embed{snippet=./attachments/to-txt.html}'), /Embed snippet must be an \.html or \.htm file/);
 });
 
 test('bookmarks show the host and open external links in a new tab', async () => {

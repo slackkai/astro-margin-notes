@@ -6,7 +6,7 @@
  * {tilt=-2} work everywhere. Each family renders to plain HTML that src/styles/markdown.css
  * styles. public/admin/components.js and docs/SYNTAX.md list the same names; tests keep them in sync.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { isRelativeUrl, rewriteHtmlUrls } from '../utils/content-urls.mjs';
 
@@ -21,6 +21,39 @@ export const DEFAULT_LABELS = {
 };
 
 const CLIP_SVG = '<svg class="clip" viewBox="0 0 24 48" aria-hidden="true"><path d="M8 44 V10 a4 4 0 0 1 8 0 V38 a2 2 0 0 1 -4 0 V14" /></svg>';
+const ALLOWED_SNIPPET_EXTENSIONS = new Set(['.html', '.htm']);
+
+function resolveSnippetFile(snippet, entryFile) {
+  const raw = String(snippet ?? '').trim();
+  if (!raw || raw.includes('\0') || path.isAbsolute(raw) || raw.split(/[\\/]/).includes('..')) {
+    throw new Error(`Invalid embed snippet path: ${snippet} (referenced from ${entryFile})`);
+  }
+  const root = path.resolve(path.dirname(entryFile));
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  const candidate = path.resolve(root, raw);
+  if (!candidate.startsWith(rootPrefix)) {
+    throw new Error(`Embed snippet must stay inside the entry directory: ${snippet} (referenced from ${entryFile})`);
+  }
+  if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(candidate).toLowerCase())) {
+    throw new Error(`Embed snippet must be an .html or .htm file: ${snippet} (referenced from ${entryFile})`);
+  }
+  let realRoot;
+  let realFile;
+  try {
+    realRoot = realpathSync(root);
+    realFile = realpathSync(candidate);
+  } catch {
+    throw new Error(`Embed snippet not found: ${snippet} (referenced from ${entryFile})`);
+  }
+  const realRootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+  if (!realFile.startsWith(realRootPrefix)) {
+    throw new Error(`Embed snippet must stay inside the entry directory: ${snippet} (referenced from ${entryFile})`);
+  }
+  if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(realFile).toLowerCase())) {
+    throw new Error(`Embed snippet must be an .html or .htm file: ${snippet} (referenced from ${entryFile})`);
+  }
+  return realFile;
+}
 
 export const el = (hName, hProperties = {}, children = []) => ({ type: 'notebookElement', data: { hName, hProperties }, children });
 export const text = value => ({ type: 'text', value });
@@ -184,9 +217,9 @@ export const directives = {
     variants: [],
     leaf(node, attrs, ctx) {
       const caption = node.children.length ? [el('figcaption', {}, node.children)] : [];
-      if (attrs.snippet) {
+      if ('snippet' in attrs) {
         if (!ctx.file) return false;
-        const file = path.resolve(path.dirname(ctx.file), String(attrs.snippet));
+        const file = resolveSnippetFile(attrs.snippet, ctx.file);
         let source;
         try { source = readFileSync(file, 'utf8'); } catch { throw new Error(`Embed snippet not found: ${attrs.snippet} (referenced from ${ctx.file})`); }
         set(node, 'div', { className: ['embed-snippet'] }, [html(rewriteHtmlUrls(source, ctx.dir)), ...(caption.length ? [el('p', { className: ['embed-caption'] }, node.children)] : [])]);
