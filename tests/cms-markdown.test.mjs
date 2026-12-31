@@ -62,6 +62,11 @@ Inside.
     assert.equal(unsafe.querySelectorAll('.cms-snippet').length, 3);
     assert.equal(unsafe.querySelector('.cms-render-error'), null);
     assert.equal(render('').textContent, '');
+    const enBundle = join(directory, 'renderer-en.js');
+    await bundlePreviewRenderer(enBundle, 'en');
+    dom.window.eval((await readFile(enBundle, 'utf8')) + '\nwindow.NotebookMarkdownEn = NotebookMarkdown;');
+    const enHtml = dom.window.NotebookMarkdownEn.render(':::postit[Note]{tip}\nInside\n:::\n\n::embed{snippet=./a.html}');
+    assert.ok(enHtml.includes('💡 Tip') && enHtml.includes('HTML snippet ./a.html'), enHtml);
   } finally {
     dom.window.close();
     await rm(directory, { recursive: true, force: true });

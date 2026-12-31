@@ -7,6 +7,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostCard from '../../components/PostCard.astro';
 import { SECTIONS, type SectionKey } from '../../config';
+import { t } from '../../i18n';
 import { entryHref, formatDate, byDateDesc } from '../../utils/content';
 
 export function getStaticPaths() {
@@ -22,11 +23,11 @@ const drafts = (
 const label = (c: string) => (c in SECTIONS ? SECTIONS[c as SectionKey] : { emoji: '🛠️', label: 'Project' });
 ---
 
-<BaseLayout title="Drafts" description="草稿">
+<BaseLayout title={t.drafts.title} description={t.drafts.desc(drafts.length)}>
   <section class="container section">
-    <span class="postit">📝 仅本地可见</span>
-    <h1 class="page-title">Drafts</h1>
-    <p class="page-desc">{drafts.length} 篇草稿。frontmatter 里 draft: true 的内容只在 dev 下显示，生产构建会跳过。</p>
+    <span class="postit">{t.drafts.badge}</span>
+    <h1 class="page-title">{t.drafts.title}</h1>
+    <p class="page-desc">{t.drafts.desc(drafts.length)}</p>
     <div class="grid">
       {
         drafts.map((e, i) => (
@@ -42,7 +43,7 @@ const label = (c: string) => (c in SECTIONS ? SECTIONS[c as SectionKey] : { emoj
         ))
       }
     </div>
-    {drafts.length === 0 && <p class="muted">没有草稿。</p>}
+    {drafts.length === 0 && <p class="muted">{t.drafts.none}</p>}
   </section>
 </BaseLayout>
 

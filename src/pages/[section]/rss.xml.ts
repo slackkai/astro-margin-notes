@@ -24,6 +24,6 @@ export async function GET({ params, site }: APIContext) {
       link: entryHref(e),
       categories: [section, ...e.data.tags],
     }))),
-    customData: `<language>${config.lang}</language>`,
+    customData: `<language>${config.htmlLang}</language>`,
   });
 }

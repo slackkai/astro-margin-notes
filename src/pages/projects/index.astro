@@ -1,4 +1,5 @@
 ---
+import { t } from '../../i18n';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
 import { SECTIONS } from '../../config';
@@ -9,7 +10,7 @@ const projects = (await getPosts('projects')).filter((p) => !isProjectDoc(p));
 const sec = SECTIONS.projects;
 const featured = projects.filter((p) => p.data.featured);
 const rest = projects.filter((p) => !p.data.featured);
-const STATUS_LABEL: Record<string, string> = { active: '进行中', done: '已完成', archived: '已归档', idea: '想法' };
+const STATUS_LABEL = t.projects.status;
 const statuses = [...new Set(projects.map((p) => p.data.status))];
 ---
 
@@ -21,12 +22,12 @@ const statuses = [...new Set(projects.map((p) => p.data.status))];
 
     {
       statuses.length > 1 && (
-        <div class="filters reveal" style="--i:3" role="group" aria-label="按状态筛选">
-          <button class="hand-btn small is-on" data-status="all">
-            全部
+        <div class="filters reveal" style="--i:3" role="group" aria-label={t.common.filterByStatus}>
+          <button class="hand-btn small is-on" type="button" data-status="all" aria-pressed="true" aria-controls="proj-grid">
+            {t.common.all}
           </button>
           {statuses.map((s) => (
-            <button class="hand-btn small" data-status={s}>
+            <button class="hand-btn small" type="button" data-status={s} aria-pressed="false" aria-controls="proj-grid">
               {STATUS_LABEL[s] ?? s}
             </button>
           ))}
@@ -43,7 +44,7 @@ const statuses = [...new Set(projects.map((p) => p.data.status))];
         ))
       }
     </div>
-    {projects.length === 0 && <p class="muted">还没有项目。</p>}
+    {projects.length === 0 && <p class="muted">{t.projects.none}</p>}
   </section>
 </BaseLayout>
 
@@ -83,7 +84,10 @@ const statuses = [...new Set(projects.map((p) => p.data.status))];
     const items = grid.querySelectorAll<HTMLElement>(':scope > [data-status]');
     btns.forEach((b) =>
       b.addEventListener('click', () => {
-        btns.forEach((x) => x.classList.toggle('is-on', x === b));
+        btns.forEach((x) => {
+          x.classList.toggle('is-on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
         const s = b.dataset.status;
         items.forEach((it) => (it.style.display = s === 'all' || it.dataset.status === s ? '' : 'none'));
       }),

@@ -7,6 +7,7 @@ import Tags from './Tags.astro';
 import { t } from '../i18n';
 
 interface Props {
+  template?: boolean;
   href: string;
   title: string;
   type: string;
@@ -21,7 +22,7 @@ interface Props {
   index?: number;
   transitionName?: string;
 }
-const { href, title, type, url, author, rating, status, summary, cover, tags = [], rotate = 0, index = 0, transitionName } =
+const { href, title, type, url, author, rating, status, summary, cover, tags = [], rotate = 0, index = 0, transitionName, template = false } =
   Astro.props;
 const typeLabel = `${t.library.typeEmoji[type] ?? t.library.typeEmoji.other} ${t.library.types[type] ?? t.library.types.other}`;
 ---
@@ -40,15 +41,16 @@ const typeLabel = `${t.library.typeEmoji[type] ?? t.library.typeEmoji.other} ${t
     {author && <p class="meta lib-author">{author}</p>}
     {
       rating && (
-        <p class="lib-rating" aria-label={t.library.rating(rating)}>
-          {'★'.repeat(rating)}
-          <span class="dim">{'★'.repeat(5 - rating)}</span>
+        <p class="lib-rating" role="img" aria-label={t.library.rating(rating)}>
+          <span aria-hidden="true">
+            {'★'.repeat(rating)}<span class="dim">{'★'.repeat(5 - rating)}</span>
+          </span>
         </p>
       )
     }
     {summary && <p class="lib-summary">{summary}</p>}
     <div class="lib-foot">
-      {tags.length > 0 && <Tags tags={tags} small />}
+      {tags.length > 0 && <Tags tags={tags} small placeholder={template} />}
       {
         url && (
           <a href={withBase(url)} target="_blank" rel="noopener" class="hand-btn small">

@@ -7,14 +7,14 @@ import { dirname } from 'node:path';
  * Build-time-only imports are replaced: KaTeX comes from the vendored global, file access is
  * never reached without a file path, and only the interface language is taken from config.ts.
  */
-export async function bundlePreviewRenderer(outfile = 'public/admin/vendor/notebook-markdown.js') {
-  const source = await readFile(new URL('../../src/config.ts', import.meta.url), 'utf8');
-  const lang = source.match(/\blang:\s*'(\w+)'/)?.[1] ?? 'zh';
+export async function bundlePreviewRenderer(outfile = 'public/admin/vendor/notebook-markdown.js', langOverride) {
+  const theme = JSON.parse(await readFile(new URL('../../src/data/theme.json', import.meta.url), 'utf8'));
+  const effectiveTheme = langOverride ? { ...theme, lang: langOverride } : theme;
   const stubs = {
     katex: 'export default { renderToString: (...args) => globalThis.katex.renderToString(...args) };',
     'node:fs': 'export function readFileSync() { throw new Error("No file access in the CMS preview"); }',
     'node:path': 'const unavailable = () => { throw new Error("No file paths in the CMS preview"); };\nexport default { resolve: unavailable, dirname: unavailable, posix: { normalize: unavailable } };',
-    config: `export const config = { lang: ${JSON.stringify(lang)} };`,
+    theme: `export default ${JSON.stringify(effectiveTheme)};`,
   };
   await build({
     entryPoints: ['src/markdown/cms-preview.mjs'],
@@ -26,7 +26,7 @@ export async function bundlePreviewRenderer(outfile = 'public/admin/vendor/noteb
       setup(b) {
         b.onResolve({ filter: /^\.\/cms-code\.mjs$/ }, () => ({ path: './notebook-code.js', external: true }));
         b.onResolve({ filter: /^(katex|node:fs|node:path)$/ }, args => ({ path: args.path, namespace: 'stub' }));
-        b.onResolve({ filter: /^\.\.\/config$/ }, args => (/[\\/]i18n[\\/]/.test(args.importer) ? { path: 'config', namespace: 'stub' } : undefined));
+        if (langOverride) b.onResolve({ filter: /^\.\/data\/theme\.json$/ }, () => ({ path: 'theme', namespace: 'stub' }));
         b.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({ contents: stubs[args.path], loader: 'js' }));
       },
     }],

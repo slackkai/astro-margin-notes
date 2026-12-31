@@ -8,7 +8,7 @@ import Search from './Search.astro';
 
 const path = Astro.url.pathname;
 const isActive = (href: string) => (href === '/' ? path === withBase('/') : path.startsWith(withBase(href)));
-const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
+const mark = SITE.author.trim().charAt(0).toUpperCase() || '✎';
 ---
 
 <header class="site-header" data-auto-hide={String(config.interactions.autoHideHeader)} data-pagefind-ignore>
@@ -36,7 +36,7 @@ const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
       {config.features.search && <Search />}
       {config.features.paletteSwitcher && <PaletteToggle />}
       <ThemeToggle />
-      <button class="menu-btn" id="menu-btn" aria-label={t.common.openMenu} aria-expanded="false" aria-controls="mobile-nav">
+      <button class="menu-btn" id="menu-btn" type="button" aria-label={t.common.openMenu} aria-expanded="false" aria-controls="mobile-nav">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
@@ -105,6 +105,9 @@ const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
   }
   .brand-text {
     white-space: nowrap;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   @media (max-width: 479px) {
     .brand-text { display: none; }
@@ -193,11 +196,12 @@ const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
 <script>
   let disposeHeader: (() => void) | undefined;
   function bindMenu() {
-    disposeHeader?.();
     const header = document.querySelector<HTMLElement>('.site-header');
     const btn = document.getElementById('menu-btn');
     const nav = document.getElementById('mobile-nav');
-    if (!header || !btn || !nav) return;
+    if (!header || !btn || !nav || header.dataset.bound) return;
+    disposeHeader?.();
+    header.dataset.bound = '1';
     const controller = new AbortController();
     const { signal } = controller;
     let frame = 0;
@@ -228,6 +232,11 @@ const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
       if (travel >= 10) header.classList.toggle('is-hidden', direction > 0);
     };
     show();
+    document.addEventListener('embed:align', () => {
+      // Screen fitting uses the full viewport when auto-hide is enabled.
+      if (header.dataset.autoHide === 'true') header.classList.add('is-hidden');
+      lastY = Math.max(0, window.scrollY); travel = 0; direction = 0;
+    }, { signal });
     nav.querySelectorAll('li').forEach((li, i) => li.style.setProperty('--i', String(i)));
     btn.addEventListener('click', () => {
       const open = nav.hidden;
@@ -252,7 +261,7 @@ const mark = SITE.title.trim().charAt(0).toUpperCase() || '•';
     window.addEventListener('scroll', () => {
       if (!frame) frame = requestAnimationFrame(update);
     }, { passive: true, signal });
-    disposeHeader = () => { controller.abort(); cancelAnimationFrame(frame); };
+    disposeHeader = () => { controller.abort(); cancelAnimationFrame(frame); delete header.dataset.bound; };
   }
   bindMenu();
   document.addEventListener('astro:before-swap', () => disposeHeader?.());

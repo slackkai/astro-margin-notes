@@ -11,8 +11,8 @@ const { hero, badge, armIdle } = config.home;
   <div class="hero-copy">
     {badge && <span class="postit reveal" style="--i:0">{badge}</span>}
     <h1 class="hero-title reveal" style="--i:1">{SITE.title}<span class="hero-dot">.</span></h1>
-    <p class="hero-sub reveal" style="--i:2">{SITE.tagline}</p>
-    <p class="hero-desc reveal" style="--i:3">{SITE.description}</p>
+    {SITE.tagline && <p class="hero-sub reveal" style="--i:2">{SITE.tagline}</p>}
+    {SITE.description && <p class="hero-desc reveal" style="--i:3">{SITE.description}</p>}
   </div>
 
   {
@@ -42,7 +42,7 @@ const { hero, badge, armIdle } = config.home;
         <text class="note" x="250" y="60">← end effector</text>
         <text class="note" x="20" y="295">base</text>
       </svg>
-    ) : (
+    ) : hero === 'doodle' && (
       <svg class="doodle" viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <path class="doodle-path" d="M10 50 Q30 10 50 50 T90 50" stroke="currentColor" stroke-width="3" stroke-dasharray="6 4" pathLength="100" />
         <circle class="doodle-dot" cx="85" cy="48" r="4" fill="currentColor" />
@@ -171,8 +171,8 @@ const { hero, badge, armIdle } = config.home;
       return { x: base.x + Math.cos(a) * reach, y: base.y + Math.sin(a) * reach };
     }
 
-    const l = [1, 2, 3].map((i) => document.getElementById(`arm-l${i}`) as unknown as SVGLineElement);
-    const j = [1, 2].map((i) => document.getElementById(`arm-j${i}`) as unknown as SVGCircleElement);
+    const l = [1, 2, 3].map((i) => svg.querySelector<SVGLineElement>(`#arm-l${i}`)!);
+    const j = [1, 2].map((i) => svg.querySelector<SVGCircleElement>(`#arm-j${i}`)!);
     const gripper = document.getElementById('arm-gripper')!;
     const tgt = document.getElementById('arm-target')!;
 
@@ -219,8 +219,18 @@ const { hero, badge, armIdle } = config.home;
     }
 
     let raf = 0;
+    let inView = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const ensureLoop = () => {
+      if (!raf && inView && !document.hidden && document.body.contains(svg)) raf = requestAnimationFrame(tick);
+    };
+    const stopLoop = () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
     function tick(now: number) {
-      if (!document.body.contains(svg)) return;
+      raf = 0;
+      if (!document.body.contains(svg) || !inView || document.hidden) return;
       if (target) {
         solve(target);
         idleAt = now + 4000;
@@ -240,32 +250,54 @@ const { hero, badge, armIdle } = config.home;
         else for (let i = 0; i < 3; i++) ang[i] += (rest[i] - ang[i]) * 0.08;
       }
       draw();
-      raf = requestAnimationFrame(tick);
+      const settled = !target && !idleOn && !idleTarget && ang.every((a, i) => Math.abs(a - rest[i]) < 1e-3);
+      if (!settled) ensureLoop();
     }
 
     function toSvg(e: PointerEvent) {
+      const ctm = svg!.getScreenCTM();
+      if (!ctm) return null;
       const pt = svg!.createSVGPoint();
       pt.x = e.clientX;
       pt.y = e.clientY;
-      const p = pt.matrixTransform(svg!.getScreenCTM()!.inverse());
+      const p = pt.matrixTransform(ctm.inverse());
       return { x: p.x, y: p.y };
     }
 
     svg.addEventListener('pointermove', (e) => {
-      target = toSvg(e);
+      const next = toSvg(e);
+      if (!next) return;
+      target = next;
       tgt.setAttribute('transform', `translate(${target.x} ${target.y})`);
       svg!.classList.add('is-active');
-    });
+      ensureLoop();
+    }, { signal });
     svg.addEventListener('pointerleave', () => {
       target = null;
       idleTarget = null;
       idlePhase = 'reach';
       svg!.classList.remove('is-active');
+      ensureLoop();
+    }, { signal });
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.some((entry) => entry.isIntersecting);
+      if (inView) ensureLoop();
+      else stopLoop();
     });
-    document.addEventListener('astro:before-swap', () => cancelAnimationFrame(raf), { once: true });
+    observer.observe(svg);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopLoop();
+      else ensureLoop();
+    }, { signal });
+    document.addEventListener('astro:before-swap', () => {
+      stopLoop();
+      observer.disconnect();
+      controller.abort();
+      delete svg.dataset.bound;
+    }, { once: true });
 
     draw();
-    raf = requestAnimationFrame(tick);
+    ensureLoop();
   }
   initArm();
   document.addEventListener('astro:page-load', initArm);
