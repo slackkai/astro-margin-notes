@@ -23,7 +23,7 @@ function optionalObject(schema) {
 }
 
 const optionalText = optionalField(z.string());
-const optionalUrl = optionalField(z.string().trim().pipe(z.url()));
+const optionalUrl = optionalField(z.string().trim().pipe(z.url({ protocol: /^https?$/ })));
 // Date coercion alone accepts null/false/0 as dates near 1970. Limit the input
 // types before conversion, while retaining Date objects from YAML loaders.
 const date = z.union([z.date(), z.string().trim().min(1)]).pipe(z.coerce.date());
