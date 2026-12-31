@@ -34,7 +34,7 @@ const noindex = hiddenSection || section === '404' || section === 'drafts' || se
   <body data-viewer-labels={JSON.stringify(t.md.viewer)} data-note-read={t.md.readNote} data-note-expand={t.md.note} data-code-copy={String(config.features.codeCopy)} data-code-copy-label={t.md.copy} data-code-copied-label={t.md.copied} data-image-zoom={String(config.features.imageZoom)} data-copy-failed={t.md.copyFailed} data-image-label={t.md.zoom} data-image-close={t.md.closeImage}>
     <a class="skip sr-only" href="#main">{t.common.skipToContent}</a>
     <Header />
-    <main id="main" transition:name="main" data-pagefind-body={searchIndex && !noindex || undefined} data-pagefind-ignore={noindex || undefined}>
+    <main id="main" tabindex="-1" transition:name="main" data-pagefind-body={searchIndex && !noindex || undefined} data-pagefind-ignore={noindex || undefined}>
       <slot />
     </main>
     <Footer />
