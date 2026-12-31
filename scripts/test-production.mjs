@@ -55,10 +55,13 @@ try {
   assert.ok(!page.includes('data-term="/test-site/'), 'deployment base must not change discussion identity');
   assert.ok(page.includes('data-theme-path="/test-site/giscus/"'), 'comment stylesheet base lost');
   assert.ok(page.includes(`name="giscus:backlink" content="https://example.org/test-site/library/${marker}/"`), 'comment backlink must be canonical, not a preview URL');
+  const giscusFonts = await readFile('dist/giscus/fonts.css', 'utf8');
+  assert.ok(giscusFonts.includes('@font-face') && giscusFonts.includes('/test-site/_astro/'), 'comment font stylesheet missing or lost deployment base');
   for (const palette of ['blue', 'classic', 'green', 'mono']) for (const mode of ['light', 'dark']) {
     const css = await readFile(`dist/giscus/${palette}-${mode}.css`, 'utf8');
+    assert.ok(css.startsWith('@import url("./fonts.css");'), 'comment theme missing shared font import');
+    assert.ok(!css.includes('@font-face'), 'comment theme should not inline @font-face rules');
     assert.ok(css.includes('--paper:') && css.includes('.gsc-comment-box'), 'notebook comment theme missing');
-    assert.ok(css.includes('/test-site/_astro/'), 'comment font paths lost deployment base');
   }
   assert.ok(page.includes('href="/test-site/"'), 'Markdown link base lost');
   assert.ok(page.includes('src="/test-site/favicon.svg"'), 'Markdown image base lost');

@@ -54,8 +54,11 @@ for (const { pathname, links } of pages.values()) {
 }
 const cms = JSON.parse(await readFile(join(root, 'admin/config.yml'), 'utf8'));
 // The iframe fetches these styles separately, so HTML-link checks do not cover them.
-for (const palette of ['blue', 'classic', 'green', 'mono']) for (const mode of ['light', 'dark']) {
-  const file = `giscus/${palette}-${mode}.css`;
+const giscusFiles = [
+  'giscus/fonts.css',
+  ...['blue', 'classic', 'green', 'mono'].flatMap(palette => ['light', 'dark'].map(mode => `giscus/${palette}-${mode}.css`)),
+];
+for (const file of giscusFiles) {
   const css = await readFile(join(root, file), 'utf8');
   for (const [, asset] of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
     if (asset.startsWith('data:')) continue;
