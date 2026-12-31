@@ -6,7 +6,7 @@
  * {tilt=-2} work everywhere. Each family renders to plain HTML that src/styles/markdown.css
  * styles. public/admin/components.js and docs/SYNTAX.md list the same names; tests keep them in sync.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { el, text } from './nodes.mjs';
 export { el, text } from './nodes.mjs';
@@ -24,6 +24,43 @@ export const DEFAULT_LABELS = {
 };
 
 const CLIP_SVG = '<svg class="clip" viewBox="0 0 24 48" aria-hidden="true"><path d="M8 44 V10 a4 4 0 0 1 8 0 V38 a2 2 0 0 1 -4 0 V14" /></svg>';
+const ALLOWED_SNIPPET_EXTENSIONS = new Set(['.html', '.htm']);
+
+function resolveSnippetFile(snippet, entryFile) {
+  const raw = String(snippet ?? '').trim();
+  if (!raw || raw.includes('\0') || path.isAbsolute(raw) || raw.split(/[\\/]/).includes('..')) {
+    return null;
+  }
+  const entryRoot = path.resolve(path.dirname(entryFile));
+  const allowedDir = path.join(entryRoot, 'attachments');
+  const allowedPrefix = allowedDir.endsWith(path.sep) ? allowedDir : allowedDir + path.sep;
+  const candidate = path.resolve(entryRoot, raw);
+  if (!candidate.startsWith(allowedPrefix)) {
+    return null;
+  }
+  if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(candidate).toLowerCase())) {
+    return null;
+  }
+  let realEntryRoot;
+  let realAllowedDir;
+  let realFile;
+  try {
+    realEntryRoot = realpathSync(entryRoot);
+    realAllowedDir = realpathSync(allowedDir);
+    realFile = realpathSync(candidate);
+  } catch {
+    throw new Error(`Embed snippet not found: ${snippet} (referenced from ${entryFile})`);
+  }
+  const realEntryPrefix = realEntryRoot.endsWith(path.sep) ? realEntryRoot : realEntryRoot + path.sep;
+  const realAllowedPrefix = realAllowedDir.endsWith(path.sep) ? realAllowedDir : realAllowedDir + path.sep;
+  if (!realAllowedDir.startsWith(realEntryPrefix) || !realFile.startsWith(realAllowedPrefix)) {
+    return null;
+  }
+  if (!ALLOWED_SNIPPET_EXTENSIONS.has(path.extname(realFile).toLowerCase())) {
+    return null;
+  }
+  return realFile;
+}
 
 const html = value => ({ type: 'html', value });
 const flag = (attrs, names) => names.find(name => name in attrs) ?? String(attrs.class ?? '').split(/\s+/).find(name => names.includes(name));
@@ -169,12 +206,10 @@ export const directives = {
     variants: [],
     leaf(node, attrs, ctx) {
       const caption = node.children.length ? [el('figcaption', {}, node.children)] : [];
-      if (attrs.snippet) {
+      if ('snippet' in attrs) {
         if (!ctx.file) return false;
-        const entryRoot = path.resolve(path.dirname(ctx.file));
-        const allowedDir = path.join(entryRoot, 'attachments');
-        const file = path.resolve(entryRoot, String(attrs.snippet));
-        if (!file.startsWith(allowedDir + path.sep)) return false;
+        const file = resolveSnippetFile(attrs.snippet, ctx.file);
+        if (!file) return false;
         let source;
         try { source = readFileSync(file, 'utf8'); } catch { throw new Error(`Embed snippet not found: ${attrs.snippet} (referenced from ${ctx.file})`); }
         set(node, 'div', { className: ['embed-snippet'] }, [html(rewriteHtmlUrls(source, ctx.dir)), ...(caption.length ? [el('p', { className: ['embed-caption'] }, node.children)] : [])]);

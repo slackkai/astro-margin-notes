@@ -12,8 +12,8 @@ export async function bundlePreviewRenderer(outfile = 'public/admin/vendor/noteb
   const effectiveTheme = langOverride ? { ...theme, lang: langOverride } : theme;
   const stubs = {
     katex: 'export default { renderToString: (...args) => globalThis.katex.renderToString(...args) };',
-    'node:fs': 'export function readFileSync() { throw new Error("No file access in the CMS preview"); }',
-    'node:path': 'const unavailable = () => { throw new Error("No file paths in the CMS preview"); };\nexport default { resolve: unavailable, dirname: unavailable, posix: { normalize: unavailable } };',
+    'node:fs': 'const unavailable = () => { throw new Error("No file access in the CMS preview"); };\nexport const readFileSync = unavailable;\nexport const realpathSync = unavailable;',
+    'node:path': 'const unavailable = () => { throw new Error("No file paths in the CMS preview"); };\nexport default { resolve: unavailable, join: unavailable, dirname: unavailable, isAbsolute: unavailable, extname: unavailable, sep: "/", posix: { normalize: unavailable } };',
     theme: `export default ${JSON.stringify(effectiveTheme)};`,
   };
   await build({
