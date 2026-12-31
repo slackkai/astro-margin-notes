@@ -35,7 +35,7 @@ const noindex = hiddenSection || section === '404' || section === 'drafts' || se
   <body>
     <a class="skip sr-only" href="#main">{t.common.skipToContent}</a>
     <Header />
-    <main id="main" transition:name="main" data-pagefind-body={searchIndex && !noindex || undefined} data-pagefind-ignore={noindex || undefined}>
+    <main id="main" tabindex="-1" transition:name="main" data-pagefind-body={searchIndex && !noindex || undefined} data-pagefind-ignore={noindex || undefined}>
       <slot />
     </main>
     <Footer signoff={signoff} />
