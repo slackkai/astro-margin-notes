@@ -10,6 +10,12 @@ export default function rehypeBase({ base = '/' } = {}) {
           if (typeof value === 'string') node.properties[key] = prefixBase(value, base);
         }
       }
+      if (node.type === 'raw' && typeof node.value === 'string') {
+        node.value = node.value.replace(
+          /(\s(?:href|src|poster)\s*=\s*)(["'])([^"']*)\2/gi,
+          (_, prefix, quote, url) => `${prefix}${quote}${prefixBase(url, base)}${quote}`,
+        );
+      }
       node.children?.forEach(walk);
     };
     walk(tree);
