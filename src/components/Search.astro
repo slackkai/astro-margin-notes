@@ -14,7 +14,16 @@ import { t } from '../i18n';
   </svg>
 </button>
 
-<dialog class="search-modal" id="search-modal" aria-label={t.search.dialog}>
+<dialog
+  class="search-modal"
+  id="search-modal"
+  aria-label={t.search.dialog}
+  data-hint={t.search.hint}
+  data-unavailable={import.meta.env.DEV ? t.search.notBuilt : t.search.unavailable}
+  data-no-results={t.search.noResults}
+  data-results-one={t.search.results(1)}
+  data-results-many={t.search.results(2).replace('2', '{n}')}
+>
   <div class="search-backdrop" id="search-backdrop"></div>
   <div class="search-panel hand-card">
     <div class="search-row">
@@ -160,7 +169,6 @@ import { t } from '../i18n';
 
 <script>
   import { withBase } from '../utils/url';
-  import { t } from '../i18n';
   let lifecycle: AbortController | undefined;
   type PF = {
     init: () => Promise<void>;
@@ -183,7 +191,14 @@ import { t } from '../i18n';
     document.addEventListener("astro:before-swap", () => lifecycle?.abort(), { once: true, signal });
     const modalEl = modal, inputEl = input, listEl = list, hintEl = hint;
 
-    const failureHint = import.meta.env.DEV ? t.search.notBuilt : t.search.unavailable;
+    const labels = {
+      hint: modalEl.dataset.hint ?? '',
+      unavailable: modalEl.dataset.unavailable ?? '',
+      noResults: modalEl.dataset.noResults ?? '',
+      resultsOne: modalEl.dataset.resultsOne ?? '',
+      resultsMany: modalEl.dataset.resultsMany ?? '',
+    };
+    const failureHint = labels.unavailable;
     let pf: PF | null = null;
     let loadFailed = false;
     let active = -1;
@@ -215,7 +230,7 @@ import { t } from '../i18n';
       listEl.innerHTML = '';
       active = -1;
       if (loadFailed) { loadFailed = false; loading = null; }
-      hintEl.textContent = t.search.hint;
+      hintEl.textContent = labels.hint;
       inputEl.focus();
       loadPagefind();
     };
@@ -228,10 +243,13 @@ import { t } from '../i18n';
       listEl.innerHTML = '';
       active = -1;
       if (results.length === 0) {
-        hintEl.textContent = inputEl.value ? t.search.noResults : t.search.hint;
+        hintEl.textContent = inputEl.value ? labels.noResults : labels.hint;
         return;
       }
-      hintEl.textContent = t.search.results(results.length);
+      hintEl.textContent =
+        results.length === 1
+          ? labels.resultsOne
+          : labels.resultsMany.replace('{n}', String(results.length));
       for (const r of results) {
         const li = document.createElement('li');
         const a = document.createElement('a');
