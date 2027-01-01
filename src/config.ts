@@ -2,7 +2,7 @@ import site from './data/site.json';
 import interactions from './data/interactions.json';
 import settings from './data/theme.json';
 import { interactionsSchema } from './utils/interactions.mjs';
-import { themeSchema, sectionKeys, sectionDefaults } from './utils/theme.mjs';
+import { themeSchema, sectionKeys, sectionDefaults, resolveNav } from './utils/theme.mjs';
 import { locales } from './i18n/locales.mjs';
 export type Lang = keyof typeof locales;
 export type SectionKey = 'academic' | 'insight' | 'dailies' | 'library' | 'projects';
@@ -21,9 +21,4 @@ export const SECTIONS = Object.fromEntries((sectionKeys as SectionKey[]).map(key
 export const ENABLED_SECTIONS = (sectionKeys as SectionKey[]).filter(key=>config.sections[key].enabled).map(key=>SECTIONS[key]);
 export const isEnabled = (key:string): key is SectionKey => Object.hasOwn(config.sections,key) && config.sections[key as SectionKey].enabled;
 const extra: Record<string,string> = language === 'zh' ? {home:'首页',tags:'标签',about:'关于',archive:'归档',guestbook:'留言'} : {home:'Home',tags:'Tags',about:'About',archive:'Archive',guestbook:'Guestbook'};
-export const NAV = config.navigation.flatMap(item => {
-  if (typeof item !== 'string') return [item];
-  if (sectionKeys.includes(item)) return isEnabled(item) ? [{label:SECTIONS[item].label,href:SECTIONS[item].href}] : [];
-  if (item === 'guestbook' && !config.features.guestbook) return [];
-  return [{label:config.navLabels[item] || extra[item],href:item === 'home' ? '/' : '/'+item+'/'}];
-});
+export const NAV: { label: string; href: string }[] = resolveNav(config, SECTIONS, extra);
