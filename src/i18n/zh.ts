@@ -41,6 +41,7 @@ export const zh = {
     noDailies: '还没有日常记录。',
     emptyLibrary: '资料库还是空的。',
     untitled: '（无题）',
+    pauseArm: '暂停机械臂动画',
   },
   now: {
     stamp: 'NOW',

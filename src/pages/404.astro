@@ -61,23 +61,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     stroke-width: 2;
   }
   .body {
-    animation: bob 2.2s ease-in-out infinite;
+    animation: bob 2.2s ease-in-out 2;
   }
   .wheel {
-    animation: spin 1.6s linear infinite;
+    animation: spin 1.6s linear 3;
   }
   .wheel:last-of-type {
     animation-direction: reverse;
   }
   .lamp {
-    animation: blink 1.2s steps(2, start) infinite;
+    animation: blink 1.2s steps(2, start) 4;
   }
   .q {
     fill: var(--marker);
     stroke: none;
     font-weight: 700;
     font-size: 40px;
-    animation: bob 2.2s ease-in-out infinite reverse;
+    animation: bob 2.2s ease-in-out 2 reverse;
   }
   .big {
     font-size: clamp(4rem, 12vw, 7rem);

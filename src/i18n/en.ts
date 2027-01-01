@@ -42,6 +42,7 @@ export const en: UI = {
     noDailies: 'No dailies yet.',
     emptyLibrary: 'The library is empty.',
     untitled: '(untitled)',
+    pauseArm: 'Pause arm animation',
   },
   now: {
     stamp: 'NOW',
