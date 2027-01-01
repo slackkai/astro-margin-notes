@@ -2,7 +2,9 @@ import { z } from 'astro/zod';
 import { locales } from '../i18n/locales.mjs';
 
 export const sectionKeys = ['academic', 'insight', 'dailies', 'library', 'projects'];
+const nullToUndefined = v => v == null ? undefined : v;
 const optionalText = z.preprocess(v=>v==null || typeof v==='string' && !v.trim()?undefined:v,z.string().optional());
+const customLink = z.object({ label: z.string().trim().min(1), href: z.string().trim().regex(/^(https?:\/\/|mailto:|\/|#)/) }).strict();
 const section = key => z.object({
   enabled: z.boolean().default(key === 'insight'),
   label: optionalText, subtitle: optionalText, desc: optionalText,
@@ -16,17 +18,36 @@ export const themeSchema = z.object({
   defaultPalette: z.enum(['blue','classic','green','mono']).default('blue'),
   sections: z.object(Object.fromEntries(sectionKeys.map(key => [key, section(key)]))).strict()
     .default(Object.fromEntries(sectionKeys.map(key => [key, { enabled: key === 'insight' }]))),
-  navLabels: z.object(Object.fromEntries(['home','tags','about','archive','guestbook'].map(key=>[key,optionalText]))).strict().default({}),
+  navLabels: z.preprocess(nullToUndefined, z.object(Object.fromEntries(['home','tags','about','archive','guestbook'].map(key=>[key,optionalText]))).strict().default({})),
   navigation: z.array(z.union([
     z.enum(['home', ...sectionKeys, 'tags','about','archive','guestbook']),
-    z.object({ label: z.string().min(1), href: z.string().regex(/^(https?:\/\/|mailto:|\/|#)/) }).strict(),
+    customLink,
   ])).default(['home', ...sectionKeys, 'tags', 'about']),
+  customLinks: z.preprocess(nullToUndefined, z.array(customLink).default([])),
   features: z.object(Object.fromEntries(Object.entries(featureDefaults).map(([key,value]) => [key,z.boolean().default(value)]))).strict().default(featureDefaults),
-  home: z.object({ hero: z.enum(['arm','doodle','none']).default('doodle'), badge: z.string().default(''), armIdle: z.boolean().default(false) }).strict().default({ hero:'doodle', badge:'', armIdle:false }),
-  academic: z.object({ topics: z.array(z.object({ emoji:z.string(), title:z.string(), desc:z.string() })).default([]) }).strict().default({topics:[]}),
-  guestbook: z.object({ web3formsKey:z.string().default('') }).strict().default({web3formsKey:''}),
+  home: z.object({ hero: z.enum(['arm','doodle','none']).default('doodle'), badge: z.preprocess(nullToUndefined, z.string().default('')), armIdle: z.boolean().default(false) }).strict().default({ hero:'doodle', badge:'', armIdle:false }),
+  academic: z.object({ topics: z.preprocess(nullToUndefined, z.array(z.object({ emoji:z.string(), title:z.string(), desc:z.string() })).default([])) }).strict().default({topics:[]}),
+  guestbook: z.object({ web3formsKey: z.preprocess(nullToUndefined, z.string().default('')) }).strict().default({web3formsKey:''}),
   library: z.object({ pageSize:z.number().int().min(6).max(100).default(24) }).strict().default({pageSize:24}),
 }).strict();
+
+export function resolveNav(theme, sections, extra) {
+  const seen = new Set();
+  const items = [
+    ...theme.navigation.flatMap(item => {
+      if (typeof item !== 'string') return [item];
+      if (sectionKeys.includes(item)) return sections[item]?.enabled ? [{ label: sections[item].label, href: sections[item].href }] : [];
+      if (item === 'guestbook' && !theme.features.guestbook) return [];
+      return [{ label: theme.navLabels[item] || extra[item], href: item === 'home' ? '/' : '/' + item + '/' }];
+    }),
+    ...(theme.customLinks ?? []),
+  ];
+  return items.filter(item => {
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return true;
+  });
+}
 
 export const sectionDefaults = {
   zh: {
