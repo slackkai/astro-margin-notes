@@ -66,6 +66,7 @@ export const zh = {
     more: '多',
     entries: (n: number) => `${n} 条`,
     viewArchive: '查看归档',
+    legendSummary: '五级活跃度：0 条、1 条、2 条、3 条、4 条及以上',
   },
   library: {
     types: {

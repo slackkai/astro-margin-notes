@@ -43,7 +43,7 @@ const total = posts.filter((p) => p.data.date >= start && dayKey(p.data.date) <=
 const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n === 3 ? 3 : 4);
 ---
 
-<div class="heat hand-card">
+<div class="heat hand-card" data-heat-root>
   <div class="heat-head">
     <strong>{t.dailies.recentWeeks(WEEKS)}</strong>
     <span class="meta">{t.dailies.wrote(total)}</span>
@@ -56,49 +56,86 @@ const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n === 3 
       {
         weeks.map((col) => (
           <div class="col">
-            {col.map((c) =>
-              c.n > 0 ? (
-                <a
-                  href={withBase(`/archive/#m${c.key.slice(0, 7)}`)}
-                  class:list={['cell', `l${level(c.n)}`]}
-                  title={`${c.key} · ${t.dailies.entries(c.n)} · ${t.dailies.viewArchive}`}
-                  style={`--jit:${((c.date.getUTCDate() * 7) % 5) - 2}deg`}
-                />
-              ) : (
+            {col.map((c) => {
+              if (c.n > 0) {
+                const readout = `${c.key} · ${t.dailies.entries(c.n)}`;
+                const label = `${readout} · ${t.dailies.viewArchive}`;
+                return (
+                  <a
+                    href={withBase(`/archive/#m${c.key.slice(0, 7)}`)}
+                    class:list={['cell', `l${level(c.n)}`]}
+                    aria-label={label}
+                    data-readout={readout}
+                    style={`--jit:${((c.date.getUTCDate() * 7) % 5) - 2}deg`}
+                  >
+                    <span class="sr-only">{label}</span>
+                  </a>
+                );
+              }
+              return (
                 <span
                   class:list={['cell', 'l0', { future: c.future }]}
-                  title={c.key}
+                  aria-hidden="true"
                   style={`--jit:${((c.date.getUTCDate() * 7) % 5) - 2}deg`}
                 />
-              ),
-            )}
+              );
+            })}
           </div>
         ))
       }
     </div>
   </div>
-  <div class="legend meta">
-    {t.dailies.less} <span class="cell l0" /><span class="cell l1" /><span class="cell l2" /><span class="cell l3" /><span class="cell l4" /> {t.dailies.more}
+  <div class="heat-foot">
+    <div class="legend meta">
+      <span>{t.dailies.less}</span>
+      <span class="cell l0" aria-hidden="true" />
+      <span class="cell l1" aria-hidden="true" />
+      <span class="cell l2" aria-hidden="true" />
+      <span class="cell l3" aria-hidden="true" />
+      <span class="cell l4" aria-hidden="true" />
+      <span>{t.dailies.more}</span>
+      <span class="sr-only">{t.dailies.legendSummary}</span>
+    </div>
+    <p class="heat-status meta" role="status" aria-live="polite" aria-atomic="true" data-heat-status></p>
   </div>
 </div>
 
+<script>
+  import { mountHeatmap } from '../scripts/heatmap.mjs';
+
+  let dispose: (() => void) | undefined;
+  function init() {
+    dispose?.();
+    dispose = mountHeatmap(document);
+  }
+  function teardown() {
+    dispose?.();
+    dispose = undefined;
+  }
+  init();
+  document.addEventListener('astro:page-load', init);
+  document.addEventListener('astro:before-swap', teardown);
+</script>
+
 <style>
   .heat {
-    --h0: #ebedf0;
-    --h1: #9be9a8;
-    --h2: #40c463;
-    --h3: #30a14e;
-    --h4: #216e39;
+    --h0: #858d96;
+    --h1: #4b9560;
+    --h2: #2e7f47;
+    --h3: #1e6535;
+    --h4: #124725;
+    --h-ink: rgba(255, 255, 255, 0.72);
     padding: 1.1rem 1.25rem 0.9rem;
     display: block;
     width: 100%;
   }
   :global(html[data-theme='dark']) .heat {
-    --h0: #2b3040;
-    --h1: #0e4429;
-    --h2: #006d32;
-    --h3: #26a641;
-    --h4: #39d353;
+    --h0: #747c8e;
+    --h1: #339457;
+    --h2: #44b36a;
+    --h3: #68d384;
+    --h4: #98f0ae;
+    --h-ink: rgba(18, 22, 28, 0.55);
   }
   .heat-head {
     display: flex;
@@ -107,13 +144,18 @@ const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n === 3 
     margin-bottom: 0.6rem;
   }
   .heat-scroll {
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 0.35rem 0.25rem;
+    margin: -0.35rem -0.25rem;
+    -webkit-overflow-scrolling: touch;
   }
   .months,
   .cells {
     display: grid;
-    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--cols), minmax(24px, 1fr));
     gap: 0.25rem;
+    min-width: max-content;
   }
   .months {
     font-size: 0.7rem;
@@ -128,47 +170,92 @@ const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n === 3 
     gap: 0.25rem;
   }
   .cell {
+    position: relative;
     width: 100%;
+    min-width: 24px;
+    min-height: 24px;
     aspect-ratio: 1;
     display: block;
-    border: 1.5px solid rgba(0, 0, 0, 0.06);
+    border: 1.5px solid var(--pencil-45);
     border-radius: 3px 5px 4px 5px / 5px 4px 5px 3px;
-    background: var(--h0);
+    background-color: var(--h0);
     transform: rotate(var(--jit, 0deg));
-    transition: transform 0.12s ease;
+    transition: transform 0.12s ease, border-color 0.12s ease;
   }
-  .cell:hover {
-    transform: rotate(0deg) scale(1.2);
+  .cell.l0 {
+    border-style: dotted;
+  }
+  .cell:hover,
+  a.cell:focus-visible {
+    transform: rotate(0deg) scale(1.18);
     border-color: var(--pencil);
+    z-index: 2;
+  }
+  a.cell:focus-visible {
+    outline: 2px solid var(--pencil);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--paper-2), 0 0 0 5px var(--marker);
   }
   .cell.l1 {
-    background: var(--h1);
+    background-color: var(--h1);
+    background-image: radial-gradient(circle, var(--h-ink) 2px, transparent 2.5px);
   }
   .cell.l2 {
-    background: var(--h2);
+    background-color: var(--h2);
+    background-image: repeating-linear-gradient(-45deg, transparent 0 4px, var(--h-ink) 4px 5.5px);
   }
   .cell.l3 {
-    background: var(--h3);
+    background-color: var(--h3);
+    background-image:
+      repeating-linear-gradient(-45deg, transparent 0 4px, var(--h-ink) 4px 5.5px),
+      repeating-linear-gradient(45deg, transparent 0 4px, var(--h-ink) 4px 5.5px);
   }
   .cell.l4 {
-    background: var(--h4);
+    background-color: var(--h4);
+    border-width: 2px;
+    border-color: var(--pencil);
+    box-shadow: inset 0 0 0 2px var(--h-ink);
   }
   .cell.future {
-    background: transparent;
+    background-color: transparent;
+    background-image: none;
     border-style: dashed;
-    border-color: var(--pencil-25);
-    opacity: 0.5;
+    border-color: var(--pencil-45);
+    opacity: 0.65;
+  }
+  .heat-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-top: 0.7rem;
   }
   .legend {
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    margin-top: 0.7rem;
     font-size: 0.8rem;
   }
   .legend .cell {
-    width: 0.9rem;
-    height: 0.9rem;
+    width: 0.95rem;
+    height: 0.95rem;
+    min-width: 0;
+    min-height: 0;
     display: inline-block;
+  }
+  .heat-status {
+    margin: 0;
+    min-height: 1.3em;
+    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    color: var(--pencil);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell,
+    .cell:hover,
+    a.cell:focus-visible {
+      transform: none;
+    }
   }
 </style>
