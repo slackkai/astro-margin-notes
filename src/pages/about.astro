@@ -24,10 +24,10 @@ const contactParts = [
 ].filter(Boolean) as { label: string; href: string; external: boolean }[];
 ---
 
-<BaseLayout title={t.about.pageTitle} description={t.about.pageDesc(SITE.title)}>
+<BaseLayout title={t.about.pageTitle} description={t.about.pageDesc(SITE.title)} searchIndex>
   <section class="container section">
-    <span class="postit reveal" style="--i:0">{t.about.badge}</span>
-    <h1 class="page-title reveal" style="--i:1">{t.about.title}</h1>
+    <span class="postit reveal" style="--i:0" data-pagefind-ignore>{t.about.badge}</span>
+    <h1 class="page-title reveal" style="--i:1" data-pagefind-meta="title">{t.about.title}</h1>
 
     <div class="about-grid">
       <div class="prose about-text reveal" style="--i:2">
@@ -48,7 +48,7 @@ const contactParts = [
         </p></>}
       </div>
 
-      <aside class="hand-card about-card reveal taped" style="--i:3; --r:1deg">
+      <aside class="hand-card about-card reveal taped" style="--i:3; --r:1deg" data-pagefind-ignore>
         <div class="avatar" aria-hidden="true">{SITE.author.charAt(0).toUpperCase()}</div>
         <p class="about-name">{SITE.author}</p>
         <p class="meta">{SITE.tagline}</p>

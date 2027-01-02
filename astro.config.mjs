@@ -8,6 +8,7 @@ import remarkAttachments from './src/markdown/remark-attachments.mjs';
 import remarkNotebook from './src/markdown/remark-notebook.mjs';
 import remarkDirectives from './src/markdown/remark-directives.mjs';
 import rehypeKatex from 'rehype-katex';
+import rehypePagefindMath from './src/markdown/rehype-pagefind-math.mjs';
 import rehypeNotes from './src/markdown/rehype-notes.mjs';
 import rehypeBase from './src/utils/rehype-base.mjs';
 import attachments from './src/integrations/attachments.mjs';
@@ -41,7 +42,7 @@ export default defineConfig({
     processor: unified({
       // Attachments next to the file, notebook flavoured native Markdown, then the :note[] / :::postit … directives (docs/SYNTAX.md).
       remarkPlugins: [remarkMath, remarkDirective, remarkAttachments, [remarkNotebook, { labels: t.md }], [remarkDirectives, { labels: t.md }]],
-      rehypePlugins: [rehypeKatex, rehypeNotes, [rehypeBase, { base }]],
+      rehypePlugins: [rehypeKatex, rehypePagefindMath, rehypeNotes, [rehypeBase, { base }]],
     }),
     shikiConfig: {
       themes: { light: 'github-light', dark: 'github-dark' },

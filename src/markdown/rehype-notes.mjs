@@ -24,6 +24,7 @@ export default function rehypeNotes() {
         input.properties.ariaControls = `${id}-body`;
         reference.tagName = 'label';
         reference.properties.htmlFor = [id];
+        reference.properties.dataPagefindIgnore = '';
         reference.children = [{ type: 'text', value: String(index) }];
         content.properties.id = `${id}-body`;
       }

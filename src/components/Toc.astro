@@ -44,7 +44,7 @@ const renderList = (nodes: Node[], level: number): string =>
 
 {
   items.length > 1 && (
-    <nav class="toc" id="toc" aria-label={t.post.toc}>
+    <nav class="toc" id="toc" aria-label={t.post.toc} data-pagefind-ignore>
       <details class="toc-details">
         <summary class="toc-title">{t.post.toc}</summary>
         <Fragment set:html={renderList(tree, 1)} />
