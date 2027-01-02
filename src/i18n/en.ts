@@ -67,6 +67,7 @@ export const en: UI = {
     more: 'More',
     entries: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
     viewArchive: 'view archive',
+    legendSummary: 'Five activity levels: 0, 1, 2, 3, and 4 or more entries',
   },
   library: {
     types: {

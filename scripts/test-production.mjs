@@ -7,6 +7,7 @@ import { tagSlug } from '../src/utils/base-path.mjs';
 // Real production-build regression: use unique temporary fixtures and always restore them.
 const marker = `regression-${process.pid}`;
 const file = `src/content/insight/${marker}.md`;
+const dailyFixture = `src/content/dailies/${marker}.md`;
 const published = `src/content/library/${marker}.md`;
 const projectDir = `src/content/projects/${marker}`;
 const project = `${projectDir}/index.md`;
@@ -52,6 +53,9 @@ try {
   await writeFile('src/data/interactions.json', JSON.stringify(interactions));
   await writeFile(file, `---\ntitle: ${marker}\ndate: 2026-01-01\ntags: [${marker}]\ndraft: true\n---\nSecret draft fixture.\n`, { flag: 'wx' });
   created.push(file);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  await writeFile(dailyFixture, `---\ntitle: Daily ${marker}\ndate: ${todayIso}\ndraft: false\n---\nDaily heatmap fixture.\n`, { flag: 'wx' });
+  created.push(dailyFixture);
   await writeFile(published, `---\ntitle: Published fixture\ndate: 2026-01-01\nupdated: ''\nurl: ''\nauthor: null\nrating: null\nstatus: ''\ncover: ''\nsummary: null\ntags: [${marker}-public, "中文", "C++", "C#", "AI/ML", "..", "con"]\n---\n[Home](/)\n![Icon](/favicon.svg)\n`, { flag: 'wx' });
   created.push(published);
   // A project bundle as the CMS writes it: index.md, attachments next to it, and a document of its own.
@@ -115,6 +119,11 @@ try {
   assert.ok(page.includes('src="/test-site/favicon.svg"'), 'Markdown image base lost');
   assert.ok(!(await missing(`dist/tags/${marker}-public/index.html`)), 'library tag route missing');
   for (const tag of ['中文', 'C++', 'C#', 'AI/ML', '..', 'con']) assert.ok(!(await missing(`dist/tags/${tagSlug(tag)}/index.html`)), `tag route missing: ${tag}`);
+  const dailiesPage = await readFile('dist/dailies/index.html', 'utf8');
+  assert.ok(dailiesPage.includes(`aria-label="${todayIso}`), 'heatmap active day anchor missing accessible aria-label');
+  assert.match(dailiesPage, new RegExp(`class="sr-only"[^>]*>${todayIso}`), 'heatmap active day anchor missing .sr-only text');
+  assert.ok(dailiesPage.includes('role="status"') && dailiesPage.includes('data-heat-status'), 'heatmap missing live status readout');
+  assert.ok(dailiesPage.includes('class="cell l4"') && dailiesPage.includes('aria-hidden="true"'), 'heatmap legend/inactive cells missing aria-hidden');
 
   const disabled = structuredClone(baseline);
   disabled.sections.library.enabled = false;
