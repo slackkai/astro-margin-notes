@@ -13,7 +13,7 @@ interface Props {
 const { words, minutes, modified } = Astro.props;
 ---
 
-<p class="post-meta meta">
+<p class="post-meta meta" data-pagefind-ignore>
   <span title={t.post.wordsTitle}>✍️ {t.post.words(words)}</span>
   <span title={t.post.minutesTitle}>⏱️ {t.post.minutes(minutes)}</span>
   {modified && <span title={t.post.modifiedTitle}>🛠️ {t.post.modified(formatDate(modified))}</span>}

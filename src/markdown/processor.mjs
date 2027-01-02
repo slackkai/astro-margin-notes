@@ -6,6 +6,7 @@ import remarkNotebook from './remark-notebook.mjs';
 import remarkAttachments from './remark-attachments.mjs';
 import remarkDirectives from './remark-directives.mjs';
 import rehypeBase from '../utils/rehype-base.mjs';
+import rehypePagefindMath from './rehype-pagefind-math.mjs';
 import rehypeNotes from './rehype-notes.mjs';
 
 /**
@@ -16,7 +17,7 @@ export async function createNotebookProcessor({ base = '/', labels } = {}) {
   return createMarkdownProcessor({
     remarkPlugins: [remarkMath, remarkDirective, remarkAttachments,
       [remarkNotebook, { labels }], [remarkDirectives, { labels }]],
-    rehypePlugins: [rehypeKatex, rehypeNotes, [rehypeBase, { base }]],
+    rehypePlugins: [rehypeKatex, rehypePagefindMath, rehypeNotes, [rehypeBase, { base }]],
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, wrap: true },
   });
 }

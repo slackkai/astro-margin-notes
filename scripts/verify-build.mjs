@@ -9,6 +9,7 @@ const settings = JSON.parse(await readFile(new URL('../src/data/site.json', impo
 const site = new URL(process.env.SITE_URL || settings.url);
 const errors = [];
 const pages = new Map();
+const ignoredSearchClasses = new Set(['post-meta', 'series', 'toc', 'note-ref', 'katex-html']);
 async function walk(dir) {
   for (const item of await readdir(dir, { withFileTypes: true })) {
     const file = join(dir, item.name);
@@ -19,8 +20,23 @@ async function walk(dir) {
       const html = await readFile(file, 'utf8');
       const doc = parse(html);
       const links = [], ids = new Set();
-      const visit = node => {
+      let hasPagefindBody = false;
+      const visit = (node, inSearchBody = false, ignored = false) => {
         const attrs = Object.fromEntries((node.attrs || []).map(a => [a.name, a.value]));
+        const nextIgnored = ignored || Object.hasOwn(attrs, 'data-pagefind-ignore');
+        const nextInBody = inSearchBody || Object.hasOwn(attrs, 'data-pagefind-body');
+        if (Object.hasOwn(attrs, 'data-pagefind-body')) hasPagefindBody = true;
+        if (nextInBody && !nextIgnored && node.tagName) {
+          if (node.tagName === 'annotation') {
+            errors.push(`${pathname}: unignored <annotation> inside data-pagefind-body`);
+          } else if (attrs.class) {
+            for (const cls of attrs.class.trim().split(/\s+/)) {
+              if (ignoredSearchClasses.has(cls)) {
+                errors.push(`${pathname}: unignored .${cls} inside data-pagefind-body`);
+              }
+            }
+          }
+        }
         if (attrs.id) ids.add(attrs.id);
         for (const key of ['href', 'src', 'poster']) if (attrs[key]) links.push(attrs[key]);
         if (attrs.srcset && !/^\s*data:/i.test(attrs.srcset)) {
@@ -29,10 +45,10 @@ async function walk(dir) {
             if (candidate) links.push(candidate);
           }
         }
-        for (const child of node.childNodes || []) visit(child);
+        for (const child of node.childNodes || []) visit(child, nextInBody, nextIgnored);
       };
       visit(doc);
-      pages.set(file, { pathname, links, ids });
+      pages.set(file, { pathname, links, ids, hasPagefindBody });
       if (/\/(?:drafts|lab)\//.test(pathname)) errors.push(`Development-only route leaked: ${pathname}`);
     }
   }
@@ -99,6 +115,7 @@ if (feed.includes('<item>') && !feed.includes('<content:encoded>')) errors.push(
 // Full-text bodies are entity-escaped; every internal href/src/poster/srcset must already be absolute.
 if (/(?:href|src|poster|srcset)=&quot;(?:\/(?!\/)|\.\.?\/)/.test(feed)) errors.push('rss.xml: relative URL inside full-text content');
 if (!(await readFile(join(root, 'about/index.html'), 'utf8')).includes('about-text')) errors.push('about page missing intro');
+if (!pages.get(join(root, 'about', 'index.html'))?.hasPagefindBody) errors.push('about/index.html missing data-pagefind-body');
 if (errors.length) {
   console.error(errors.join('\n')); process.exitCode = 1;
 } else console.log(`Verified ${pages.size} HTML pages, ${count} local links/assets, RSS, sitemap and CMS configuration (base: ${base || '/'}).`);

@@ -12,6 +12,6 @@ const id = 'note-' + crypto.randomUUID();
 
 <span class="note-wrap">
   <input type="checkbox" class="note-toggle" aria-label={t.md.note} id={id} aria-controls={id + '-body'} />
-  <label class="note-ref" for={id}></label>
+  <label class="note-ref" for={id} data-pagefind-ignore></label>
   <span class="note" id={id + '-body'}><slot /></span>
 </span>

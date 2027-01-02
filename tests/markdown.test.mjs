@@ -7,7 +7,9 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import rehypePagefindMath from '../src/markdown/rehype-pagefind-math.mjs';
 import rehypeNotes, { notePrefix } from '../src/markdown/rehype-notes.mjs';
+import { createNotebookProcessor } from '../src/markdown/processor.mjs';
 import remarkDirective from 'remark-directive';
 import remarkAttachments from '../src/markdown/remark-attachments.mjs';
 import remarkNotebook from '../src/markdown/remark-notebook.mjs';
@@ -17,7 +19,7 @@ import { directives } from '../src/markdown/directives.mjs';
 const warnings = [];
 const processor = await createMarkdownProcessor({
   remarkPlugins: [remarkMath, remarkDirective, remarkAttachments, remarkNotebook, [remarkDirectives, { warn: message => warnings.push(message) }]],
-  rehypePlugins: [rehypeKatex, rehypeNotes],
+  rehypePlugins: [rehypeKatex, rehypePagefindMath, rehypeNotes],
   syntaxHighlight: false,
 });
 // A pretend content file: relative URLs resolve against its folder exactly as in the site.
@@ -33,7 +35,7 @@ const block = (name, body, head = '') => `:::${name}${head}\n${body}\n:::\n`;
 
 // The exact markup produced by src/components/mdx/Note.astro and Mark.astro.
 const prefix = notePrefix(fileURLToPath(entryFile));
-const note = inner => `<span class="note-wrap"><input type="checkbox" class="note-toggle" aria-label="展开批注 1" id="${prefix}-1" aria-controls="${prefix}-1-body"><label class="note-ref" for="${prefix}-1">1</label><span class="note" id="${prefix}-1-body">${inner}</span></span>`;
+const note = inner => `<span class="note-wrap"><input type="checkbox" class="note-toggle" aria-label="展开批注 1" id="${prefix}-1" aria-controls="${prefix}-1-body"><label class="note-ref" for="${prefix}-1" data-pagefind-ignore="">1</label><span class="note" id="${prefix}-1-body">${inner}</span></span>`;
 const mark = inner => `<span class="mark">${inner}</span>`;
 
 test(':note[] and :mark[] render exactly like the MDX components', async () => {
@@ -175,4 +177,19 @@ test('every directive has a CMS component and a docs entry', async () => {
     assert.ok(docs.includes(`:${name}`), `docs/SYNTAX.md does not document :${name}`);
     for (const variant of directives[name].variants) assert.ok(docs.includes(variant), `docs/SYNTAX.md does not mention ${name} variant ${variant}`);
   }
+});
+
+test('rehypePagefindMath and rehypeNotes exclude duplicate math trees and note trigger digits from Pagefind', async () => {
+  const serverProcessor = await createNotebookProcessor();
+  const html = (await serverProcessor.render('公式 $d_k$ 与批注 :note[说明 $x^2$]。\n\n$$\ny = ax + b\n$$\n', { fileURL: entryFile })).code;
+  const katexHtmlMatches = html.match(/<span class="katex-html"[^>]*>/g) ?? [];
+  const annotationMatches = html.match(/<annotation[^>]*>/g) ?? [];
+  assert.equal(katexHtmlMatches.length, 3);
+  assert.equal(annotationMatches.length, 3);
+  for (const tag of [...katexHtmlMatches, ...annotationMatches]) {
+    assert.ok(tag.includes('data-pagefind-ignore'), `expected data-pagefind-ignore on ${tag}`);
+  }
+  assert.ok(!/<math[^>]*data-pagefind-ignore/.test(html), 'MathML root must remain indexed');
+  assert.ok(/<label class="note-ref"[^>]*data-pagefind-ignore[^>]*>1<\/label>/.test(html), html);
+  assert.ok(!/<span class="note"[^>]*data-pagefind-ignore/.test(html), 'margin note body must remain indexed');
 });
